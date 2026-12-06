@@ -1,0 +1,7 @@
+.git
+**/*.bak-*
+**/*.bak
+docs
+tests
+scripts
+*.md

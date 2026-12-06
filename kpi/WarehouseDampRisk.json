@@ -1,0 +1,22 @@
+{
+  "name": "WarehouseDampRisk",
+  "label": "Peak dock humidity, next 48 h",
+  "description": "Highest estimated relative humidity (%) in the dock zone over the next 48 hours, from the Open-Meteo dew point forecast and a 13 C dock temperature. Watch at 65%, act at 80%.",
+  "type": "DeepSee",
+  "baseObject": "Location",
+  "status": "Active",
+  "watchingThreshold": 65,
+  "warningThreshold": 80,
+  "issueKpi": false,
+  "deepseeKpiSpec": {
+    "namespace": "SC",
+    "cube": "CrunchCoHumidity",
+    "kpiMeasure": "peakDockRH",
+    "valueType": "raw",
+    "kpiConditions": ["[horizon].[H1].[h].&[Next 48h]"],
+    "kpiDimensions": [
+      {"name": "band", "label": "Dock humidity band", "cubeDimension": "[band].[H1].[band]"},
+      {"name": "day", "label": "Day", "cubeDimension": "[readingTime].[H1].[day]"}
+    ]
+  }
+}

@@ -1,0 +1,40 @@
+/// IRIS BI (DeepSee) pivots and the "CrunchCo/Monday Morning" dashboard, shipped as code.
+/// They are imported into the BI folder manager when this class is compiled; Install() re-imports them.
+/// Open: http://localhost:52773/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=CrunchCo/Monday%20Morning.dashboard
+Class CrunchCo.BI.Dashboard Extends %DeepSee.UserLibrary.Container
+{
+
+ClassMethod Install() As %Status
+{
+    quit ..%Process()
+}
+
+XData Contents [ XMLNamespace = "http://www.intersystems.com/deepsee/library" ]
+{
+<items>
+<pivot xmlns="http://www.intersystems.com/deepsee/library" name="Supplier on-time delivery" folderName="CrunchCo" title="Supplier on-time delivery" shared="true" public="true" cubeName="CrunchCoSupplierDelivery" manualMode="true" userMDX="SELECT NON EMPTY [otd].[H1].[status].Members ON 0, NON EMPTY [supplier].[H1].[name].Members ON 1 FROM [CrunchCoSupplierDelivery]">
+</pivot>
+<pivot xmlns="http://www.intersystems.com/deepsee/library" name="Inventory by expiry" folderName="CrunchCo" title="Inventory units by expiry bucket" shared="true" public="true" cubeName="CrunchCoInventory" manualMode="true" userMDX="SELECT NON EMPTY [expiry].[H1].[bucket].Members ON 0, NON EMPTY [product].[H1].[name].Members ON 1 FROM [CrunchCoInventory] WHERE [Measures].[quantity]">
+</pivot>
+<pivot xmlns="http://www.intersystems.com/deepsee/library" name="Late store orders" folderName="CrunchCo" title="Store orders by late status" shared="true" public="true" cubeName="CrunchCoSalesOrders" manualMode="true" userMDX="SELECT {[Measures].[%COUNT],[Measures].[orderValue]} ON 0, NON EMPTY [late].[H1].[status].Members ON 1 FROM [CrunchCoSalesOrders]">
+</pivot>
+<pivot xmlns="http://www.intersystems.com/deepsee/library" name="Revenue by basket" folderName="CrunchCo" title="Revenue by gift basket" shared="true" public="true" cubeName="CrunchCoSalesLines" manualMode="true" userMDX="SELECT [Measures].[revenue] ON 0, NON EMPTY ORDER([product].[H1].[name].Members,[Measures].[revenue],BDESC) ON 1 FROM [CrunchCoSalesLines]">
+</pivot>
+<pivot xmlns="http://www.intersystems.com/deepsee/library" name="Dock humidity by day" folderName="CrunchCo" title="Estimated dock humidity by day" shared="true" public="true" cubeName="CrunchCoHumidity" manualMode="true" userMDX="SELECT {[Measures].[peakDockRH],[Measures].[avgDockRH],[Measures].[peakOutdoorRH]} ON 0, NON EMPTY [readingTime].[H1].[day].Members ON 1 FROM [CrunchCoHumidity]">
+</pivot>
+<dashboard xmlns="http://www.intersystems.com/deepsee/library" name="Monday Morning" folderName="CrunchCo" title="CrunchCo Monday Morning (IRIS BI)" shared="true" public="true" snapTo="true" snapGrid="true" gridRows="12" gridCols="12" canResize="true" canModify="true" showTitleBar="true">
+  <widget name="otd" type="pivot" subtype="barChart" title="Supplier on-time delivery (shipments)" dataSource="CrunchCo/Supplier on-time delivery.pivot" homeRowL="0" homeColL="0" colSpanL="6" rowSpanL="6" showToolbar="true">
+  </widget>
+  <widget name="expiry" type="pivot" subtype="barChart" title="Inventory units by expiry bucket" dataSource="CrunchCo/Inventory by expiry.pivot" homeRowL="0" homeColL="6" colSpanL="6" rowSpanL="6" showToolbar="true">
+  </widget>
+  <widget name="late" type="pivot" subtype="pivot" title="Store orders by late status" dataSource="CrunchCo/Late store orders.pivot" homeRowL="6" homeColL="0" colSpanL="4" rowSpanL="6" showToolbar="true">
+  </widget>
+  <widget name="revenue" type="pivot" subtype="barChart" title="Revenue by gift basket" dataSource="CrunchCo/Revenue by basket.pivot" homeRowL="6" homeColL="4" colSpanL="4" rowSpanL="6" showToolbar="true">
+  </widget>
+  <widget name="humidity" type="pivot" subtype="lineChart" title="Estimated dock humidity by day" dataSource="CrunchCo/Dock humidity by day.pivot" homeRowL="6" homeColL="8" colSpanL="4" rowSpanL="6" showToolbar="true">
+  </widget>
+</dashboard>
+</items>
+}
+
+}

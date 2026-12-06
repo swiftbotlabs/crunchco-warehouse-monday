@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Export generator="IRIS" version="26">
+  <Document name="crunchco-warehouse-monday.ZPM">
+    <Module>
+      <Name>crunchco-warehouse-monday</Name>
+      <Version>1.0.0</Version>
+      <Description>Warehouse Monday for InterSystems Supply Chain Orchestrator: supplier on-time KPI, next-expiring lot REST API, Open-Meteo humidity issues and a one-screen warehouse dashboard. Needs an SCO instance (namespace SC).</Description>
+      <Keywords>supply chain,sco,kpi,iris bi,fefo,humidity,embedded python</Keywords>
+      <Packaging>module</Packaging>
+      <SourcesRoot>src</SourcesRoot>
+      <Resource Name="CrunchCo.PKG"/>
+      <FileCopy Name="data/" Target="${mgrdir}crunchco/data/"/>
+      <FileCopy Name="kpi/" Target="${mgrdir}crunchco/kpi/"/>
+      <FileCopy Name="web/" Target="${mgrdir}crunchco/web/"/>
+      <Invoke Class="CrunchCo.Setup.Installer" Method="Run" Phase="Activate" When="After">
+        <Arg>${mgrdir}crunchco</Arg>
+      </Invoke>
+    </Module>
+  </Document>
+</Export>

@@ -1,0 +1,28 @@
+{
+  "name": "InboundShipmentsLate",
+  "label": "Inbound shipments arriving late",
+  "description": "Inbound supply shipment in transit with ETA after the PO requested delivery date - call the supplier.",
+  "type": "DeepSee",
+  "baseObject": "SupplyShipment",
+  "status": "Active",
+  "watchingThreshold": 5,
+  "warningThreshold": 15,
+  "issueKpi": true,
+  "defaultIssueSeverity": 2,
+  "deepseeKpiSpec": {
+    "namespace": "SC",
+    "cube": "CrunchCoSupplierDelivery",
+    "kpiMeasure": "%COUNT",
+    "valueType": "raw",
+    "kpiConditions": [
+      "[otd].[H1].[status].&[In transit - late]"
+    ],
+    "kpiDimensions": [
+      {
+        "name": "supplier",
+        "label": "Supplier",
+        "cubeDimension": "[supplier].[H1].[name]"
+      }
+    ]
+  }
+}

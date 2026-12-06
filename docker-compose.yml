@@ -1,0 +1,14 @@
+services:
+  crunchco:
+    build: .
+    image: crunchco-warehouse-monday:latest
+    container_name: crunchco
+    hostname: crunchco
+    command: --check-caps false
+    ports:
+      # local demo: bound to this machine only
+      - "127.0.0.1:52773:52773"
+      - "127.0.0.1:1972:1972"
+    mem_limit: 1500m
+    memswap_limit: 2500m
+    restart: unless-stopped

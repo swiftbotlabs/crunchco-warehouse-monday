@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# HTTP smoke test of a running CrunchCo container. Exits non-zero on the first failed check.
+#   BASE=http://127.0.0.1:52773 IRIS_USER=superuser IRIS_PASS=SYS scripts/smoke.sh
+set -euo pipefail
+BASE="${BASE:-http://127.0.0.1:52773}"
+AUTH="${IRIS_USER:-superuser}:${IRIS_PASS:-SYS}"
+API="$BASE/crunchco/api"
+pass=0
+fail() { echo "FAIL: $*" >&2; exit 1; }
+ok() { pass=$((pass+1)); echo "ok   $*"; }
+
+# check <expected status> <url> [python expression on the JSON body `j`] [curl args...]
+check() {
+  local want="$1" url="$2" expr="${3:-}"; shift 3 || shift $#
+  local body code
+  body="$(mktemp)"
+  code="$(curl -sS -m 30 -o "$body" -w '%{http_code}' "$@" "$url")" || { rm -f "$body"; fail "curl $url"; }
+  [ "$code" = "$want" ] || { head -c 300 "$body" >&2; rm -f "$body"; fail "$url -> HTTP $code, want $want"; }
+  if [ -n "$expr" ]; then
+    python3 -c 'import json,sys; j=json.load(open(sys.argv[1])); sys.exit(0 if eval(sys.argv[2]) else 1)' "$body" "$expr" \
+      || { head -c 300 "$body" >&2; rm -f "$body"; fail "$url: $expr"; }
+  fi
+  rm -f "$body"
+  ok "$want $url ${expr:+[$expr]}"
+}
+
+check 200 "$API/health" 'j["status"]=="ok"' -u "$AUTH"
+check 401 "$API/lots/next/PART003" '' 
+check 200 "$API/lots/next/PART003" 'j["lot"]["expirationDate"]>="2027-01-01" and j["skipped"]["tooSoon"]["lots"]>0' -u "$AUTH"
+check 200 "$API/lots/next?item=part003" 'j["item"]["id"]=="PART003"' -u "$AUTH"
+check 404 "$API/lots/next/NOPE123" 'j["error"]["code"]=="ITEM_NOT_FOUND"' -u "$AUTH"
+check 404 "$API/lots/next/PROD001" 'j["error"]["code"]=="NO_STOCK" and len(j["error"]["details"]["components"])>0' -u "$AUTH"
+check 404 "$API/lots/next/PART003?asOf=2029-01-01" 'j["error"]["code"]=="NO_SHIPPABLE_LOT"' -u "$AUTH"
+check 400 "$API/lots/next/PART003?asOf=2027-02-30" 'j["error"]["code"]=="BAD_DATE"' -u "$AUTH"
+check 400 "$API/lots/next/PART003?minDays=999" 'j["error"]["code"]=="BAD_MIN_DAYS"' -u "$AUTH"
+check 400 "$API/lots/next/bad%20id" 'j["error"]["code"]=="BAD_ITEM"' -u "$AUTH"
+check 200 "$API/monday" 'len(j["actions"])>=3 and len(j["kpis"])>=5 and all(k.get("value") is not None for k in j["kpis"])' -u "$AUTH"
+check 200 "$BASE/crunchco/index.html" ''
+echo "SMOKE PASSED: $pass checks"

@@ -1,0 +1,7 @@
+*.bak-*
+*.bak
+__pycache__/
+.venv/
+node_modules/
+external/
+*.log

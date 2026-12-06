@@ -1,0 +1,18 @@
+{
+  "name": "RevenueByProduct",
+  "label": "Revenue by gift basket",
+  "description": "Total store order revenue (USD), broken down by gift basket.",
+  "type": "DeepSee",
+  "baseObject": "SalesOrderLine",
+  "status": "Active",
+  "issueKpi": false,
+  "deepseeKpiSpec": {
+    "namespace": "SC",
+    "cube": "CrunchCoSalesLines",
+    "kpiMeasure": "revenue",
+    "valueType": "raw",
+    "kpiDimensions": [
+      {"name": "product", "label": "Gift basket", "cubeDimension": "[product].[H1].[name]"}
+    ]
+  }
+}

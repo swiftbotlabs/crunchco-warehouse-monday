@@ -1,0 +1,9 @@
+ zn "%SYS"
+ // the community image ships with expired default passwords; the demo uses superuser / SYS
+ do ##class(Security.Users).UnExpireUserPasswords("*")
+ zn "SC"
+ set sc = $system.OBJ.LoadDir("/home/irisowner/crunchco/src", "ck-d", .err, 1)
+ if 'sc write !, "COMPILE FAILED: ", $system.Status.GetErrorText(sc), ! do $system.Process.Terminate(, 1)
+ set sc = ##class(CrunchCo.Setup.Installer).Run("/home/irisowner/crunchco")
+ if 'sc do $system.Process.Terminate(, 1)
+ halt

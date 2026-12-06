@@ -1,0 +1,33 @@
+{
+  "name": "LateSalesOrders",
+  "label": "Late store orders",
+  "description": "Store order is late: committed ship date passed and not fully shipped, or in transit past committed delivery.",
+  "type": "DeepSee",
+  "baseObject": "SalesOrder",
+  "status": "Active",
+  "watchingThreshold": 25,
+  "warningThreshold": 75,
+  "issueKpi": true,
+  "defaultIssueSeverity": 2,
+  "deepseeKpiSpec": {
+    "namespace": "SC",
+    "cube": "CrunchCoSalesOrders",
+    "kpiMeasure": "%COUNT",
+    "valueType": "raw",
+    "kpiConditions": [
+      "[lateFlag].[H1].[flag].&[Late]"
+    ],
+    "kpiDimensions": [
+      {
+        "name": "lateStatus",
+        "label": "Late status",
+        "cubeDimension": "[late].[H1].[status]"
+      },
+      {
+        "name": "store",
+        "label": "Store",
+        "cubeDimension": "[customer].[H1].[name]"
+      }
+    ]
+  }
+}

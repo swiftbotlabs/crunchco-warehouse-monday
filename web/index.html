@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CrunchCo Warehouse Monday</title>
+<link rel="stylesheet" href="app.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23b4232a'/%3E%3Cpath d='M9 22V10h3l4 6 4-6h3v12h-3v-7l-4 6-4-6v7z' fill='%23fff'/%3E%3C/svg%3E">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <span class="logo" aria-hidden="true">C</span>
+    <div>
+      <h1>Warehouse Monday</h1>
+      <p class="sub">CrunchCo Distribution Center, Harrisburg PA</p>
+    </div>
+  </div>
+  <div class="meta">
+    <span class="pill" id="asof">Data as of &hellip;</span>
+    <span class="pill" id="weatherMeta">Weather &hellip;</span>
+    <button class="btn" id="refreshWeather" title="Fetch the latest Open-Meteo forecast through the SCO production">Refresh weather</button>
+    <button class="btn ghost" id="logout">Sign out</button>
+  </div>
+</header>
+
+<main id="app" hidden>
+  <section class="kpis" id="kpis" aria-label="Business KPIs"></section>
+
+  <div class="layout">
+    <div class="col-left">
+      <section class="card todo" aria-labelledby="todoTitle">
+        <div class="card-h"><h2 id="todoTitle">Do this first</h2><span class="hint">Ranked from SCO KPIs and open issues</span></div>
+        <ol id="actions" class="actions"></ol>
+      </section>
+      <section class="card" id="fefo" aria-labelledby="fefoTitle">
+        <div class="card-h"><h2 id="fefoTitle">Which lot do we pack?</h2><span class="hint">Next-expiring lot API <code>/crunchco/api/lots/next/{item}</code></span></div>
+        <form id="fefoForm" class="fefo-form">
+          <label for="fefoItem">Item</label>
+          <select id="fefoItem"></select>
+          <button class="btn" type="submit">Find lot</button>
+        </form>
+        <div id="fefoOut" class="fefo-out" aria-live="polite"></div>
+      </section>
+    </div>
+    <div class="col-right">
+      <div class="row2">
+        <section class="card" id="suppliers" aria-labelledby="supTitle">
+          <div class="card-h"><h2 id="supTitle">Supplier on-time delivery</h2><span class="hint">Delivered by the PO requested date &middot; SCO KPI <code>SupplierOnTimeDelivery</code></span></div>
+          <div id="supChart" class="chart"></div>
+        </section>
+        <section class="card" id="humidity" aria-labelledby="humTitle">
+          <div class="card-h"><h2 id="humTitle">Dock humidity, next 48 h</h2><span class="hint" id="humHint"></span></div>
+          <div id="humChart" class="chart"></div>
+          <ul id="humIssues" class="issues"></ul>
+        </section>
+      </div>
+      <section class="card" id="stock" aria-labelledby="stockTitle">
+        <div class="card-h"><h2 id="stockTitle">Stock and expiry</h2><span class="hint" id="stockHint"></span></div>
+        <div class="table-wrap"><table id="stockTable" class="tbl"></table></div>
+      </section>
+      <div class="row2">
+        <section class="card" id="orders" aria-labelledby="ordTitle">
+          <div class="card-h"><h2 id="ordTitle">Late store orders</h2><span class="hint">SCO KPI <code>LateSalesOrders</code> (one SCO issue per order)</span></div>
+          <div id="ordSummary" class="ord-summary"></div>
+          <div class="table-wrap"><table id="ordTable" class="tbl"></table></div>
+        </section>
+        <section class="card" id="revenue" aria-labelledby="revTitle">
+          <div class="card-h"><h2 id="revTitle">Revenue by gift basket</h2><span class="hint">SCO KPI <code>RevenueByProduct</code>, all store orders</span></div>
+          <div id="revChart" class="chart"></div>
+        </section>
+      </div>
+    </div>
+  </div>
+  <footer class="foot">
+    Built on InterSystems Supply Chain Orchestrator: data in the SCO data model, Analytics Cubes, Business KPIs, Issue Management and a Data Integration production.
+    <a href="/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=CrunchCo/Monday%20Morning.dashboard">IRIS BI dashboard</a>
+  </footer>
+</main>
+
+<div id="login" class="login" hidden>
+  <form id="loginForm" class="login-card">
+    <span class="logo big" aria-hidden="true">C</span>
+    <h2>Sign in to Warehouse Monday</h2>
+    <p class="hint">Use your SCO (IRIS) account. In the local demo container it is <code>superuser</code> / <code>SYS</code>.</p>
+    <label for="user">User</label>
+    <input id="user" autocomplete="username" required>
+    <label for="pass">Password</label>
+    <input id="pass" type="password" autocomplete="current-password" required>
+    <button class="btn" type="submit">Sign in</button>
+    <p id="loginErr" class="err" role="alert"></p>
+  </form>
+</div>
+<div id="loading" class="loading">Loading the warehouse&hellip;</div>
+<script src="app.js" charset="utf-8"></script>
+</body>
+</html>

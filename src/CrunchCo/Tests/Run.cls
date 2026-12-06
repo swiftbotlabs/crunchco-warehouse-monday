@@ -1,0 +1,36 @@
+/// Runs the CrunchCo unit tests without loading files and exits non-zero on any failure:
+///   iris session IRIS -U SC '##class(CrunchCo.Tests.Run).Main()'
+Class CrunchCo.Tests.Run
+{
+
+Parameter CASES = "CrunchCo.Tests.Lots,CrunchCo.Tests.Humidity";
+
+/// Returns the number of failed assertions (or errors); -1 if no assertion ran.
+ClassMethod All() As %Integer
+{
+    set passed = 0, failed = 0
+    // the test classes are already compiled; the manager only needs an existing root directory
+    set dir = ##class(%File).NormalizeDirectory(##class(%File).ManagerDirectory()_"crunchco-unittest")
+    do ##class(%File).CreateDirectoryChain(dir)
+    set ^UnitTestRoot = dir
+    for i=1:1:$length(..#CASES, ",") {
+        set case = $piece(..#CASES, ",", i)
+        do ##class(%UnitTest.Manager).DebugRunTestCase("", case, "/nodelete/noload")
+        set id = $order(^UnitTest.Result(""), -1)
+        set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT a.Status, COUNT(*) AS n FROM %UnitTest_Result.TestAssert a WHERE a.TestMethod->TestCase->TestSuite->TestInstance = ? GROUP BY a.Status", id)
+        while rs.%Next() { if rs.Status = 1 { set passed = passed + rs.n } else { set failed = failed + rs.n } }
+        // a method that throws is recorded as an error on the method, not as an assertion
+        set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM %UnitTest_Result.TestMethod m WHERE m.TestCase->TestSuite->TestInstance = ? AND m.Status = 0", id)
+        if rs.%Next() set failed = failed + rs.n
+    }
+    write !, "CRUNCHCO TESTS: ", passed, " assertions passed, ", failed, " failed", !
+    quit $select(passed = 0: -1, 1: failed)
+}
+
+ClassMethod Main()
+{
+    set rc = ..All()
+    do $system.Process.Terminate(, $select(rc = 0: 0, 1: 1))
+}
+
+}

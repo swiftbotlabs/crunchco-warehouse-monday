@@ -1,0 +1,262 @@
+/* CrunchCo Warehouse Monday: one screen over the SCO KPIs, issues and the FEFO lot API.
+   No framework and no CDN; charts are inline SVG. All data text is escaped before rendering. */
+(function () {
+  "use strict";
+  var API = "/crunchco/api";
+  var auth = null;
+  try { auth = sessionStorage.getItem("crunchcoAuth"); } catch (e) { auth = null; }
+
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (v) {
+    return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  };
+  var fmt = function (n, d) { return Number(n || 0).toLocaleString("en-US", { maximumFractionDigits: d || 0 }); };
+  var money = function (n) { return "$" + fmt(n); };
+  var day = function (iso) {
+    if (!iso) return "";
+    var d = new Date(iso.slice(0, 10) + "T12:00:00");
+    return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  };
+
+  function api(path, opts) {
+    opts = opts || {};
+    opts.headers = Object.assign({ Accept: "application/json" }, opts.headers || {});
+    if (auth) opts.headers.Authorization = "Basic " + auth;
+    return fetch(API + path, opts).then(function (r) {
+      if (r.status === 401) { showLogin("Sign-in failed or expired."); throw new Error("401"); }
+      return r.json().then(function (body) { return { status: r.status, body: body }; });
+    });
+  }
+
+  function showLogin(msg) {
+    $("loading").hidden = true;
+    $("app").hidden = true;
+    $("login").hidden = false;
+    $("loginErr").textContent = msg || "";
+    $("user").focus();
+  }
+
+  $("loginForm").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    auth = btoa(unescape(encodeURIComponent($("user").value + ":" + $("pass").value)));
+    $("pass").value = "";
+    api("/health").then(function (r) {
+      if (r.status !== 200) throw new Error("health " + r.status);
+      try { sessionStorage.setItem("crunchcoAuth", auth); } catch (e) { /* private mode */ }
+      $("login").hidden = true;
+      load();
+    }).catch(function (e) { if (e.message !== "401") showLogin("Could not reach the API."); });
+  });
+
+  $("logout").addEventListener("click", function () {
+    auth = null;
+    try { sessionStorage.removeItem("crunchcoAuth"); } catch (e) { /* ignore */ }
+    showLogin("");
+  });
+
+  $("refreshWeather").addEventListener("click", function () {
+    var b = $("refreshWeather");
+    b.disabled = true; b.textContent = "Refreshing\u2026";
+    api("/humidity/refresh?source=live", { method: "POST" }).then(function (r) {
+      b.textContent = r.status === 200 ? "Weather updated" : (r.body.error ? r.body.error.message : "Refresh failed");
+      return load();
+    }).catch(function () { b.textContent = "Refresh failed"; })
+      .then(function () { setTimeout(function () { b.disabled = false; b.textContent = "Refresh weather"; }, 2500); });
+  });
+
+  function load() {
+    return api("/monday").then(function (r) {
+      if (r.status !== 200) throw new Error((r.body.error && r.body.error.message) || ("HTTP " + r.status));
+      render(r.body);
+      $("loading").hidden = true;
+      $("app").hidden = false;
+    }).catch(function (e) {
+      if (e.message !== "401") { $("loading").textContent = "Could not load the dashboard: " + e.message; }
+    });
+  }
+
+  /* ---------- rendering ---------- */
+  function render(m) {
+    window.__monday = m;
+    $("asof").innerHTML = "Data as of <strong>" + esc(m.asOfLabel) + "</strong>";
+    var h = m.humidity || {};
+    $("weatherMeta").innerHTML = h.fetchedAt
+      ? "Weather <strong>" + esc(h.source === "live" ? "live" : "recorded") + "</strong>, fetched " + esc(h.fetchedAt.replace("T", " ")) + " ET"
+      : "No weather yet";
+    renderKpis(m);
+    renderActions(m.actions || []);
+    renderSuppliers(m.suppliers || [], kpi(m, "SupplierOnTimeDelivery"));
+    renderHumidity(h);
+    renderStock(m.inventory || {}, m);
+    renderOrders(m.lateOrders || {});
+    renderRevenue(m.revenue || []);
+    fillFefoItems(m.inventory && m.inventory.items || []);
+  }
+
+  function kpi(m, name) { return (m.kpis || []).filter(function (k) { return k.name === name; })[0] || {}; }
+
+  var KPI_VIEW = [
+    { name: "SupplierOnTimeDelivery", label: "Supplier on-time", unit: "%", link: "#suppliers", foot: function (k) { return k.details ? fmt(k.details.rawValue) + " of " + fmt(k.details.baseValue) + " deliveries" : ""; }, thr: function (k) { return "watch < " + k.watching + "%, act < " + k.warning + "%"; } },
+    { name: "ExpiringInventoryPct", label: "Inventory expiring", unit: "%", link: "#stock", foot: function (k, m) { return k.details ? fmt(k.details.rawValue) + " units can't ship (before " + day(m.shipCutoff) + ")" : ""; }, thr: function (k) { return "watch \u2265 " + k.watching + "%"; } },
+    { name: "LateSalesOrders", label: "Late store orders", unit: "", link: "#orders", foot: function (k, m) { return fmt(m.lateOrders.overdueCount) + " not shipped yet"; }, thr: function (k) { return "SCO issues"; } },
+    { name: "InboundShipmentsLate", label: "Inbound arriving late", unit: "", link: "#suppliers", foot: function () { return "trucks past the date we asked for"; }, thr: function () { return "SCO issues"; } },
+    { name: "WarehouseDampRisk", label: "Dock humidity peak, 48 h", unit: "%", link: "#humidity", foot: function (k, m) { return "est. RH at " + m.humidity.dockTempC + "\u00b0C dock"; }, thr: function (k) { return "act \u2265 " + k.warning + "%"; } }
+  ];
+
+  function renderKpis(m) {
+    $("kpis").innerHTML = KPI_VIEW.map(function (v) {
+      var k = kpi(m, v.name);
+      if (k.value === undefined) return "";
+      var status = k.status || "neutral";
+      var word = { red: "Act", amber: "Watch", green: "OK", neutral: "" }[status];
+      return '<a class="kpi ' + esc(status) + '" href="' + v.link + '" title="SCO Business KPI ' + esc(k.name) + '">' +
+        '<div class="label">' + esc(v.label) + "</div>" +
+        '<div class="value">' + (k.value === null ? "&ndash;" : esc(fmt(k.value))) + (v.unit ? "<small>" + v.unit + "</small>" : "") + "</div>" +
+        '<div class="foot"><span>' + esc(v.foot(k, m)) + "</span>" + (word ? '<span class="tag ' + esc(status) + '">' + word + "</span>" : "") + "</div>" +
+        "</a>";
+    }).join("");
+  }
+
+  function renderActions(list) {
+    $("actions").innerHTML = list.map(function (a) {
+      return '<li class="action sev' + esc(a.severity) + '"><span class="n">' + esc(a.rank) + "</span>" +
+        '<a href="' + esc(a.link || "#") + '"><div class="area">' + esc(a.area) + '</div><div class="t">' + esc(a.title) + '</div><div class="d">' + esc(a.detail) + "</div>" +
+        (a.items && a.items.length ? "<ul>" + a.items.map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("") + "</ul>" : "") + "</a></li>";
+    }).join("") || '<li class="hint">Nothing urgent. Enjoy the coffee.</li>';
+  }
+
+  /* horizontal bar chart with threshold lines */
+  function hbars(el, rows, o) {
+    var W = 520, rowH = 30, left = o.left || 170, right = o.right || 60, top = 18;
+    var H = top + rows.length * rowH + 8;
+    var max = o.max || Math.max.apply(null, rows.map(function (r) { return r.value; }).concat([1]));
+    var x = function (v) { return left + (W - left - right) * v / max; };
+    var s = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + esc(o.aria) + '">';
+    (o.thresholds || []).forEach(function (t) {
+      s += '<line class="thr" x1="' + x(t.v) + '" x2="' + x(t.v) + '" y1="10" y2="' + (H - 4) + '"/>' +
+        '<text x="' + x(t.v) + '" y="9" text-anchor="middle">' + esc(t.label) + "</text>";
+    });
+    rows.forEach(function (r, i) {
+      var y = top + i * rowH;
+      s += '<text class="lbl" x="' + (left - 8) + '" y="' + (y + 17) + '" text-anchor="end">' + esc(r.label) + "</text>";
+      s += '<rect x="' + left + '" y="' + (y + 5) + '" width="' + Math.max(1, x(r.value) - left) + '" height="18" rx="3" fill="' + r.color + '"/>';
+      s += '<text class="val" x="' + (x(r.value) + 6) + '" y="' + (y + 18) + '">' + esc(r.text) + "</text>";
+    });
+    el.innerHTML = s + "</svg>";
+  }
+
+  function renderSuppliers(rows, k) {
+    var warn = k.warning || 80, watch = k.watching || 90;
+    rows = rows.slice().sort(function (a, b) { return a.otd - b.otd; });
+    hbars($("supChart"), rows.map(function (r) {
+      var c = r.otd < warn ? "var(--red)" : r.otd < watch ? "var(--amber)" : "var(--green)";
+      return { label: r.supplier, value: r.otd, color: c, text: r.otd + "%" + (r.lateInTransit ? " (" + r.lateInTransit + " late)" : "") };
+    }), { max: 100, left: 150, right: 78, aria: "On-time delivery by supplier", thresholds: [{ v: warn, label: warn + "%" }, { v: watch, label: watch + "%" }] });
+  }
+
+  function renderRevenue(rows) {
+    rows = rows.slice().sort(function (a, b) { return b.value - a.value; });
+    hbars($("revChart"), rows.map(function (r) {
+      return { label: r.label.replace(" Basket", ""), value: r.value, color: "var(--blue)", text: money(r.value) };
+    }), { left: 190, aria: "Revenue by gift basket" });
+  }
+
+  function renderHumidity(h) {
+    var hours = h.hours || [];
+    var el = $("humChart");
+    $("humHint").innerHTML = "Open-Meteo dew point &rarr; est. RH at a " + esc(h.dockTempC) + "&deg;C dock &middot; issue at " + esc(h.threshold) + "% for 3 h+";
+    if (!hours.length) { el.innerHTML = '<p class="hint">No weather data yet. Press "Refresh weather".</p>'; return; }
+    var W = 520, H = 190, L = 34, R = 8, T = 10, B = 28;
+    var x = function (i) { return L + (W - L - R) * i / Math.max(1, hours.length - 1); };
+    var y = function (v) { return T + (H - T - B) * (1 - v / 100); };
+    var s = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Estimated dock humidity by hour">';
+    // bands
+    s += '<rect x="' + L + '" y="' + y(100) + '" width="' + (W - L - R) + '" height="' + (y(h.severe) - y(100)) + '" fill="var(--red-bg)"/>';
+    s += '<rect x="' + L + '" y="' + y(h.severe) + '" width="' + (W - L - R) + '" height="' + (y(h.threshold) - y(h.severe)) + '" fill="var(--amber-bg)"/>';
+    [0, 25, 50, 75, 100].forEach(function (v) {
+      s += '<line class="axis" x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '"/><text x="' + (L - 6) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + v + "</text>";
+    });
+    // "now" marker = first forecast hour
+    var nowIdx = hours.findIndex(function (p) { return p.forecast; });
+    if (nowIdx > 0) {
+      s += '<line x1="' + x(nowIdx) + '" x2="' + x(nowIdx) + '" y1="' + T + '" y2="' + (H - B) + '" stroke="var(--ink)" stroke-width="1"/>' +
+        '<text x="' + (x(nowIdx) + 4) + '" y="' + (T + 10) + '" class="lbl">now</text>';
+    }
+    // day ticks
+    hours.forEach(function (p, i) {
+      if (p.t.slice(11, 13) === "00") s += '<text x="' + x(i) + '" y="' + (H - 10) + '" text-anchor="middle">' + esc(day(p.t)) + "</text>";
+    });
+    var path = function (key) { return hours.map(function (p, i) { return (i ? "L" : "M") + x(i).toFixed(1) + " " + y(p[key]).toFixed(1); }).join(" "); };
+    s += '<path d="' + path("outdoorRH") + '" fill="none" stroke="var(--blue-soft)" stroke-width="1.5" stroke-dasharray="4 3"/>';
+    s += '<path d="' + path("dockRH") + '" fill="none" stroke="var(--blue)" stroke-width="2.2"/>';
+    s += '<text x="' + (W - R) + '" y="' + (H - 0) + '" text-anchor="end">\u2014 est. dock RH   - - outdoor RH</text>';
+    el.innerHTML = s + "</svg>";
+    $("humIssues").innerHTML = (h.openIssues || []).map(function (i) {
+      return '<li><span class="tag ' + (i.severity >= 3 ? "red" : "amber") + '">SCO issue</span> ' + esc(i.description) + "</li>";
+    }).join("") || '<li>No open humidity issues.</li>';
+  }
+
+  function renderStock(inv, m) {
+    var t = inv.totals || {};
+    $("stockHint").innerHTML = "Can't ship = expires before " + esc(day(m.shipCutoff)) + " (" + esc(m.minShelfLifeDays) + " days) &middot; " +
+      esc(fmt(t.expired)) + " expired, " + esc(fmt(t.tooSoon)) + " too close to ship (" + esc(money(t.expiredValue + t.tooSoonValue)) + ")";
+    var items = (inv.items || []).slice().sort(function (a, b) {
+      return (b.belowMin - a.belowMin) || ((b.expired + b.tooSoon) - (a.expired + a.tooSoon));
+    });
+    var maxU = Math.max.apply(null, items.map(function (r) { return r.shippable + r.tooSoon + r.expired; }).concat([1]));
+    var w = function (v) { return Math.round(120 * v / maxU); };
+    $("stockTable").innerHTML = "<thead><tr><th>Item</th><th class=num>Shippable</th><th class=num>Min</th><th class=num>Too close</th><th class=num>Expired</th><th>Mix</th><th class=num>Value at risk</th><th>Inbound (in transit)</th></tr></thead><tbody>" +
+      items.map(function (r) {
+        return '<tr class="' + (r.belowMin ? "warn" : "") + '"><td>' + esc(r.name) + (r.belowMin ? ' <span class="tag red">below min</span>' : "") + "</td>" +
+          "<td class=num>" + esc(fmt(r.shippable)) + "</td><td class=num>" + esc(fmt(r.minStock)) + "</td>" +
+          "<td class=num>" + esc(fmt(r.tooSoon)) + "</td><td class=num>" + esc(fmt(r.expired)) + "</td>" +
+          '<td><span class="bar-mini" style="width:' + w(r.shippable) + 'px;background:var(--green)"></span><span class="bar-mini" style="width:' + w(r.tooSoon) + 'px;background:var(--amber)"></span><span class="bar-mini" style="width:' + w(r.expired) + 'px;background:var(--red)"></span></td>' +
+          "<td class=num>" + esc(money(r.valueAtRisk)) + "</td>" +
+          "<td>" + (r.inboundInTransit ? esc(fmt(r.inboundInTransit)) + " &middot; ETA " + esc(day(r.inboundNextEta)) : '<span class="hint">none</span>') + "</td></tr>";
+      }).join("") + "</tbody>";
+  }
+
+  function renderOrders(lo) {
+    $("ordSummary").innerHTML = (lo.byStatus || []).map(function (r) {
+      return '<span class="tag ' + (r.label.indexOf("not shipped") > 0 ? "red" : "amber") + '">' + esc(r.label) + ": " + esc(fmt(r.value)) + "</span>";
+    }).join("") + (lo.overdueValue ? ' <span class="hint">' + esc(money(lo.overdueValue)) + " not shipped yet</span>" : "");
+    $("ordTable").innerHTML = "<thead><tr><th>Store</th><th>Status</th><th>Promised ship</th><th class=num>Days overdue</th><th>Promised delivery</th><th class=num>Value</th><th>Order</th></tr></thead><tbody>" +
+      (lo.overdue || []).map(function (o) {
+        return "<tr><td>" + esc(o.store) + "</td><td>" + esc(o.status) + "</td><td>" + esc(day(o.committedShip)) + "</td><td class=num>" + esc(o.daysOverdue) +
+          "</td><td>" + esc(day(o.committedDelivery)) + "</td><td class=num>" + esc(money(o.value)) + '</td><td><code title="' + esc(o.order) + '">' + esc(o.order.slice(0, 8)) + "</code></td></tr>";
+      }).join("") + "</tbody>";
+  }
+
+  function fillFefoItems(items) {
+    var sel = $("fefoItem");
+    if (sel.options.length) return;
+    sel.innerHTML = items.map(function (r) { return '<option value="' + esc(r.item) + '">' + esc(r.item + " \u00b7 " + r.name) + "</option>"; }).join("");
+    var cookie = items.filter(function (r) { return r.item === "PART003"; })[0];
+    if (cookie) sel.value = "PART003";
+    fefo(sel.value);
+  }
+
+  function fefo(item) {
+    if (!item) return;
+    var out = $("fefoOut");
+    out.textContent = "Looking up\u2026";
+    api("/lots/next/" + encodeURIComponent(item)).then(function (r) {
+      var b = r.body;
+      if (r.status !== 200) {
+        out.innerHTML = '<div class="lotcard err"><div class="big">' + esc(b.error.code) + '</div><div>' + esc(b.error.message) + "</div></div>";
+        return;
+      }
+      var l = b.lot, sk = b.skipped;
+      out.innerHTML = '<div class="lotcard"><div class="muted">Pack from lot</div><div class="big"><code>' + esc(l.lotId) + "</code></div>" +
+        "<div>" + esc(fmt(l.quantity)) + " " + esc(l.uom) + " &middot; expires <strong>" + esc(day(l.expirationDate)) + "</strong> (" + esc(l.daysToExpiry) + " days left)</div>" +
+        '<div class="muted">Skipped: ' + esc(sk.expired.lots) + " expired lot(s), " + esc(sk.tooSoon.lots) + " lot(s) expiring before " + esc(day(b.shipCutoff)) + " (" + esc(fmt(sk.tooSoon.quantity)) + " units).</div>" +
+        (b.nextLots.length ? '<div class="muted">Then: ' + b.nextLots.map(function (n) { return esc(day(n.expirationDate)) + " (" + esc(fmt(n.quantity)) + ")"; }).join(", ") + "</div>" : "") + "</div>";
+    }).catch(function () { out.textContent = "Lookup failed."; });
+  }
+  $("fefoForm").addEventListener("submit", function (ev) { ev.preventDefault(); fefo($("fefoItem").value); });
+  $("fefoItem").addEventListener("change", function () { fefo($("fefoItem").value); });
+
+  if (auth) { load(); } else { showLogin(""); }
+})();
