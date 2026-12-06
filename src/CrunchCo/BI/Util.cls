@@ -165,4 +165,46 @@ ClassMethod HumidityBand(dockRH As %Numeric) As %String
     quit $select(dockRH >= s: "3 Very damp (>="_s_"%)", dockRH >= t: "2 Damp ("_t_"-"_(s-1)_"%)", 1: "1 OK (<"_t_"%)")
 }
 
+/// Ens.Util.Log type -> label (2 Error, 3 Warning, 6 Alert).
+ClassMethod LogSeverity(type As %Integer) As %String
+{
+    quit $case(+type, 2: "Error", 3: "Warning", 6: "Alert", 1: "Assert", 4: "Info", 5: "Trace", : "Other")
+}
+
+/// Age of a log entry (TimeLogged is UTC) relative to now: "Last 24 h" or "1-7 days ago".
+ClassMethod LogAge(timeLoggedUTC As %String) As %String
+{
+    quit:timeLoggedUTC="" "1-7 days ago"
+    set t = $zdatetimeh($extract(timeLoggedUTC, 1, 19), 3, , , , , , , , ""), now = $ztimestamp
+    quit:t="" "1-7 days ago"
+    set secs = ($piece(now, ",") - $piece(t, ",")) * 86400 + ($piece(now, ",", 2) \ 1) - $piece(t, ",", 2)
+    quit $select(secs <= 86400: "Last 24 h", 1: "1-7 days ago")
+}
+
+/// Groups error messages that differ only in numbers, ids, quoted values or object references:
+/// "ERROR #5002: ... <INVALID OREF>Fetch+3^X.1 ... id 1234" and "... id 1235" get one signature.
+ClassMethod ErrorSignature(text As %String) As %String [ Language = python ]
+{
+import re
+t = (text or "").strip()
+if not t:
+    return "(no text)"
+t = t[:2000]
+t = re.sub(r"'[^']*'|\"[^\"]*\"", "'...'", t)                      # quoted values
+t = re.sub(r"\b[0-9a-fA-F]{8}-[0-9a-fA-F-]{27,}\b", "<id>", t)      # GUIDs
+t = re.sub(r"\b(?=[0-9a-fA-F]*\d)[0-9a-fA-F]{12,}\b", "<id>", t)   # long hex ids
+t = re.sub(r"(?<!#)\b\d+(\.\d+)?\b", "#", t)                       # numbers, but keep ERROR #5002
+t = re.sub(r"\s+", " ", t).strip()
+return t[:120]
+}
+
+/// Rebuild the integration-events cube at most once a minute (it reads the live event log).
+ClassMethod RefreshIntegrationCube(force As %Boolean = 0) As %Status
+{
+    set last = $get(^CrunchCo.Health("cubeBuilt"))
+    if 'force && (last '= "") && ($zhorolog - last < 60) && (last <= $zhorolog) quit $$$OK
+    set ^CrunchCo.Health("cubeBuilt") = $zhorolog
+    quit ##class(%DeepSee.Utils).%BuildCube("CrunchCoIntegrationEvents", 0, 0)
+}
+
 }

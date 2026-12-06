@@ -1,0 +1,22 @@
+{
+  "name": "IntegrationErrors",
+  "label": "Integration errors, last 24 h",
+  "description": "Errors logged by the SCO production (weather feed and SCO's own items) in the last 24 hours, by item and error type. 0 is the target.",
+  "type": "DeepSee",
+  "baseObject": "Location",
+  "status": "Active",
+  "watchingThreshold": 1,
+  "warningThreshold": 5,
+  "issueKpi": false,
+  "deepseeKpiSpec": {
+    "namespace": "SC",
+    "cube": "CrunchCoIntegrationEvents",
+    "kpiMeasure": "%COUNT",
+    "valueType": "raw",
+    "kpiConditions": ["[age].[H1].[age].&[Last 24 h]", "[severity].[H1].[severity].&[Error]"],
+    "kpiDimensions": [
+      {"name": "item", "label": "Production item", "cubeDimension": "[item].[H1].[item]"},
+      {"name": "signature", "label": "Error type", "cubeDimension": "[signature].[H1].[signature]"}
+    ]
+  }
+}

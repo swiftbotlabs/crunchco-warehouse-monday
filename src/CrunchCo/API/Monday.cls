@@ -4,12 +4,13 @@ Class CrunchCo.API.Monday
 {
 
 /// KPI name -> direction ("up" = higher is better) and unit.
-Parameter KPIS = "SupplierOnTimeDelivery:up:%,ExpiringInventoryPct:down:%,LateSalesOrders:down:orders,InboundShipmentsLate:down:shipments,RevenueByProduct:none:USD,WarehouseDampRisk:down:%";
+Parameter KPIS = "SupplierOnTimeDelivery:up:%,ExpiringInventoryPct:down:%,LateSalesOrders:down:orders,InboundShipmentsLate:down:shipments,RevenueByProduct:none:USD,WarehouseDampRisk:down:%,IntegrationErrors:down:errors";
 
 ClassMethod Build() As %DynamicObject
 {
     set asOfH = ##class(CrunchCo.Config).AsOfH()
     set out = {"asOf":($zdate(asOfH, 3)), "asOfLabel":($zdate(asOfH, 11)_" "_$zdate(asOfH, 2)), "shipCutoff":(##class(CrunchCo.Config).ShipCutoff()), "minShelfLifeDays":(+##class(CrunchCo.Config).Get("minShelfDays")), "warehouse":(##class(CrunchCo.Config).Get("warehouse"))}
+    do ##class(CrunchCo.BI.Util).RefreshIntegrationCube()
     set out.kpis = ..Kpis()
     set out.suppliers = ..Suppliers()
     set out.revenue = ..KpiBreakdown("RevenueByProduct", "product")
@@ -17,6 +18,7 @@ ClassMethod Build() As %DynamicObject
     set out.inventory = ..Inventory(asOfH)
     set out.humidity = ..Humidity()
     set out.issues = ..IssueSummary()
+    set out.integration = ..Integration()
     set out.actions = ..Actions(out)
     quit out
 }
@@ -174,6 +176,33 @@ ClassMethod Humidity() As %DynamicObject
     quit out
 }
 
+/// Production health for the last 24 hours (real time, not the as-of date): errors, warnings and
+/// alerts from the event log grouped by item and error signature, and message counts.
+/// The same grouping as cube CrunchCoIntegrationEvents / KPI IntegrationErrors (idea DPI-I-772).
+ClassMethod Integration(hours As %Integer = 24) As %DynamicObject
+{
+    set now = $ztimestamp, since = $zdatetime(($piece(now, ",") - (hours \ 24))_","_($piece(now, ",", 2) \ 1), 3)
+    set out = {"windowHours":(hours), "since":(since_"Z"), "errors":0, "warnings":0, "alerts":0, "groups":[], "messages":{"total":0, "errors":0}, "items":0}
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT TOP 5000 ConfigName, Type, Text, TimeLogged FROM Ens_Util.Log WHERE Type IN (2,3,6) AND TimeLogged >= ? ORDER BY ID DESC", since)
+    while rs.%Next() {
+        set sev = ##class(CrunchCo.BI.Util).LogSeverity(rs.Type), item = $select(rs.ConfigName = "": "(no item)", 1: rs.ConfigName)
+        set sig = ##class(CrunchCo.BI.Util).ErrorSignature(rs.Text)
+        if sev = "Error" { set out.errors = out.errors + 1 } elseif sev = "Warning" { set out.warnings = out.warnings + 1 } else { set out.alerts = out.alerts + 1 }
+        set k = $listbuild(sev, item, sig)
+        if '$data(g(k)) set g(k) = $listbuild(0, rs.TimeLogged, $extract(rs.Text, 1, 300))
+        set $list(g(k), 1) = $list(g(k), 1) + 1
+    }
+    // biggest groups first, errors before warnings
+    set k = "" for { set k = $order(g(k)) quit:k=""  set rank($select($list(k, 1) = "Error": 0, $list(k, 1) = "Alert": 1, 1: 2), -$list(g(k), 1), k) = "" }
+    set a = "" for { set a = $order(rank(a)) quit:a=""  set b = "" for { set b = $order(rank(a, b)) quit:b=""  set k = "" for { set k = $order(rank(a, b, k)) quit:k=""
+        quit:out.groups.%Size()>=8
+        do out.groups.%Push({"severity":($list(k, 1)), "item":($list(k, 2)), "signature":($list(k, 3)), "count":(+$list(g(k), 1)), "lastLogged":($list(g(k), 2)_"Z"), "example":($list(g(k), 3))})
+    } } }
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n, SUM(CASE WHEN IsError = 1 THEN 1 ELSE 0 END) AS e, COUNT(DISTINCT TargetConfigName) AS i FROM Ens.MessageHeader WHERE TimeCreated >= ?", since)
+    if rs.%Next() set out.messages.total = +rs.n, out.messages.errors = +rs.e, out.items = +rs.i
+    quit out
+}
+
 /// Open SCO issues grouped by what raised them.
 ClassMethod IssueSummary() As %DynamicObject
 {
@@ -272,6 +301,16 @@ ClassMethod Actions(m As %DynamicObject) As %DynamicArray
             "title":("Warn stores about "_inTransit_" deliveries that will arrive late"),
             "detail":"Their shipments are on the road with an ETA after the date we committed to.",
             "link":"#orders"})
+    }
+    // production errors (the weather feed and SCO's own items), last 24 h of real time
+    set ig = m.integration
+    if $isobject(ig) && (ig.errors > 0) {
+        set top = ig.groups.%Get(0), feed = 0, it = ig.groups.%GetIterator()
+        while it.%GetNext(, .grp) { if (grp.severity = "Error") && ($extract(grp.item, 1, 8) = "CrunchCo") set feed = 1 }
+        do list.%Push({"score":(75 + feed), "area":"integration", "severity":($select(feed: 3, 1: 2)),
+            "title":($select(feed: "Weather feed failing: ", 1: "Production errors: ")_ig.errors_" error"_$select(ig.errors > 1: "s", 1: "")_" in the last "_ig.windowHours_" h"),
+            "detail":("Most frequent: "_top.item_" ("_top.count_"x) "_$extract(top.signature, 1, 90)_$select(feed: ". Humidity alerts use the last good forecast until it is fixed; ask IT to check the connection.", 1: ". Ask IT to look at the production's event log.")),
+            "link":"#integration"})
     }
     // sort by score (descending) and number them
     set sorted = [], n = list.%Size()

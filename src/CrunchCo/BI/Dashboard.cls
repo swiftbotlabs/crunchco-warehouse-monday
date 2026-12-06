@@ -22,7 +22,9 @@ XData Contents [ XMLNamespace = "http://www.intersystems.com/deepsee/library" ]
 </pivot>
 <pivot xmlns="http://www.intersystems.com/deepsee/library" name="Dock humidity by day" folderName="CrunchCo" title="Estimated dock humidity by day" shared="true" public="true" cubeName="CrunchCoHumidity" manualMode="true" userMDX="SELECT {[Measures].[peakDockRH],[Measures].[avgDockRH],[Measures].[peakOutdoorRH]} ON 0, NON EMPTY [readingTime].[H1].[day].Members ON 1 FROM [CrunchCoHumidity]">
 </pivot>
-<dashboard xmlns="http://www.intersystems.com/deepsee/library" name="Monday Morning" folderName="CrunchCo" title="CrunchCo Monday Morning (IRIS BI)" shared="true" public="true" snapTo="true" snapGrid="true" gridRows="12" gridCols="12" canResize="true" canModify="true" showTitleBar="true">
+<pivot xmlns="http://www.intersystems.com/deepsee/library" name="Integration errors" folderName="CrunchCo" title="Production errors by item and error type (idea DPI-I-772)" shared="true" public="true" cubeName="CrunchCoIntegrationEvents" manualMode="true" userMDX="SELECT NON EMPTY [severity].[H1].[severity].Members ON 0, NON EMPTY NONEMPTYCROSSJOIN([item].[H1].[item].Members,[signature].[H1].[signature].Members) ON 1 FROM [CrunchCoIntegrationEvents]">
+</pivot>
+<dashboard xmlns="http://www.intersystems.com/deepsee/library" name="Monday Morning" folderName="CrunchCo" title="CrunchCo Monday Morning (IRIS BI)" shared="true" public="true" snapTo="true" snapGrid="true" gridRows="16" gridCols="12" canResize="true" canModify="true" showTitleBar="true">
   <widget name="otd" type="pivot" subtype="barChart" title="Supplier on-time delivery (shipments)" dataSource="CrunchCo/Supplier on-time delivery.pivot" homeRowL="0" homeColL="0" colSpanL="6" rowSpanL="6" showToolbar="true">
   </widget>
   <widget name="expiry" type="pivot" subtype="barChart" title="Inventory units by expiry bucket" dataSource="CrunchCo/Inventory by expiry.pivot" homeRowL="0" homeColL="6" colSpanL="6" rowSpanL="6" showToolbar="true">
@@ -32,6 +34,8 @@ XData Contents [ XMLNamespace = "http://www.intersystems.com/deepsee/library" ]
   <widget name="revenue" type="pivot" subtype="barChart" title="Revenue by gift basket" dataSource="CrunchCo/Revenue by basket.pivot" homeRowL="6" homeColL="4" colSpanL="4" rowSpanL="6" showToolbar="true">
   </widget>
   <widget name="humidity" type="pivot" subtype="lineChart" title="Estimated dock humidity by day" dataSource="CrunchCo/Dock humidity by day.pivot" homeRowL="6" homeColL="8" colSpanL="4" rowSpanL="6" showToolbar="true">
+  </widget>
+  <widget name="integration" type="pivot" subtype="pivot" title="Production errors by item and error type (last 7 days)" dataSource="CrunchCo/Integration errors.pivot" homeRowL="12" homeColL="0" colSpanL="12" rowSpanL="4" showToolbar="true">
   </widget>
 </dashboard>
 </items>

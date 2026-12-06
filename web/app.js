@@ -106,6 +106,22 @@
     renderOrders(m.lateOrders || {});
     renderRevenue(m.revenue || []);
     fillFefoItems(m.inventory && m.inventory.items || []);
+    renderIntegration(m.integration || {});
+  }
+
+  /* production errors grouped by item and error type (community idea DPI-I-772) */
+  function renderIntegration(ig) {
+    var msgs = ig.messages || { total: 0, errors: 0 };
+    var head = '<div class="ord-summary">' +
+      '<span class="tag ' + (ig.errors ? "red" : "green") + '">' + fmt(ig.errors || 0) + " error" + (ig.errors === 1 ? "" : "s") + "</span>" +
+      '<span class="tag ' + (ig.warnings ? "amber" : "neutral") + '">' + fmt(ig.warnings || 0) + " warning" + (ig.warnings === 1 ? "" : "s") + "</span>" +
+      '<span class="tag neutral">' + fmt(msgs.total) + " messages, " + fmt(msgs.errors) + " failed</span></div>";
+    var groups = ig.groups || [];
+    if (!groups.length) { $("intOut").innerHTML = head + '<p class="hint">Nothing logged. The weather feed and SCO\u2019s own production items are running clean.</p>'; return; }
+    $("intOut").innerHTML = head + '<ul class="issues">' + groups.map(function (g) {
+      return '<li><span class="tag ' + (g.severity === "Error" ? "red" : "amber") + '">' + esc(g.count) + "\u00d7 " + esc(g.severity) + "</span> <strong>" + esc(g.item) + "</strong>: " +
+        '<span title="' + esc(g.example) + '">' + esc(g.signature) + "</span></li>";
+    }).join("") + "</ul>";
   }
 
   function kpi(m, name) { return (m.kpis || []).filter(function (k) { return k.name === name; })[0] || {}; }
