@@ -114,7 +114,7 @@ Method TestBadInput()
     do $$$AssertEquals(..Call(..#ITEM, ..#ASOF, "-1"), "BAD_MIN_DAYS", "negative minDays -> 400")
 }
 
-/// The real dataset: PART003 (Gingerbread Cookies) on 2026-12-11 skips its too-soon lots.
+/// The real dataset: PART003 (Butter Sugar Cookies) on 2026-12-11 skips its too-soon lots.
 Method TestDatasetPART003()
 {
     set code = ..Call("PART003", "2026-12-11", 21, .r)
