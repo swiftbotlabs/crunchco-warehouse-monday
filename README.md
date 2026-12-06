@@ -1,15 +1,16 @@
 # Warehouse Monday: CrunchCo on InterSystems Supply Chain Orchestrator
 
 **TL;DR.** One screen that tells Sam, the CrunchCo warehouse manager, what to do first on a Monday morning in December
-(today is **Friday 11 December 2026** in the contest data). It is built on InterSystems Supply Chain Orchestrator (SCO)
-and covers all four contest tasks:
+(today is **Friday 11 December 2026** in the contest data; the demo clock is 07:00 that morning). It is built on
+InterSystems Supply Chain Orchestrator (SCO) and covers all four contest tasks:
 
 | # | Task | What we built | Where |
 |---|------|---------------|-------|
 | 1 | Supplier on-time KPI | Analytics cube `CrunchCoSupplierDelivery` + SCO Business KPI `SupplierOnTimeDelivery` (by supplier, carrier, week) and issue KPI `InboundShipmentsLate` | `src/CrunchCo/BI`, `kpi/` |
 | 2 | Next-expiring lot API | `GET /crunchco/api/lots/next/{item}`: the in-stock lot that expires next, skipping expired lots and lots that expire within 3 weeks; clear 400/404 errors; unit tests | `src/CrunchCo/API/Lots.cls` |
-| 3 | Humidity alerts | Open-Meteo forecast ingested by an SCO Data Integration production (service, process, HTTP operation) with a recorded-file fallback; damp spells become SCO Issues | `src/CrunchCo/Humidity` |
-| 4 | Warehouse dashboard | 5 cubes, 6 SCO KPIs, a one-screen web dashboard with a ranked "Do this first" list, plus the same data as an IRIS BI dashboard | `web/`, `src/CrunchCo/BI/Dashboard.cls` |
+| 3 | Humidity alerts | Open-Meteo weather ingested by an SCO Data Integration production (service, process, HTTP operation); damp spells become SCO Issues. **Demo mode** (default) replays real weather lined up with the data's date; **live mode** uses today's forecast | `src/CrunchCo/Humidity` |
+| 4 | Warehouse dashboard | 6 cubes, 7 SCO KPIs, a one-screen web dashboard with a ranked "Do this first" list, plus the same data as an IRIS BI dashboard | `web/`, `src/CrunchCo/BI/Dashboard.cls` |
+| + | Community idea [DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772) | Production error stats: errors grouped by item and error type, as a cube, an SCO KPI and a dashboard panel | `src/CrunchCo/BI/IntegrationCube.cls` |
 
 ```bash
 git clone <this repo> warehouse-monday && cd warehouse-monday
@@ -23,22 +24,25 @@ open http://localhost:52773/crunchco/index.html      # sign in: superuser / SYS 
 
 ## Sam's Monday morning (the demo script)
 
-1. **Open the dashboard** (`/crunchco/index.html`). Five tiles show the SCO KPIs with their thresholds: supplier on-time
-   delivery **83%** (watch), **54%** of warehouse units can't ship to stores any more, **157** late store orders, **27**
-   inbound trucks past the date we asked for, and peak dock humidity over the next 48 h.
+1. **Open the dashboard** (`/crunchco/index.html`). The header says what Sam is looking at: data as of
+   **Fri 11 Dec 2026, 07:00**, weather **demo replay**. Five tiles show the SCO KPIs, each with its definition in plain words:
+   suppliers delivering on time **83%** (1,381 of 1,667 deliveries came by the PO date), stock too old to ship to stores
+   **54%** (66,280 of 122,783 units expire before Jan 1; stores need 21 days), **157** late store orders, **27** inbound
+   trucks past the date we asked for, and the highest estimated dock humidity over the next 48 h (**77%**, alert at 65%).
 2. **Read "Do this first".** The list is ranked from the KPIs and the open SCO issues, so Sam doesn't have to work out
-   what matters most. On the contest data (with the weather of 6 December) it said, in order:
-   1. Damp air at the docks Dec 6 14:00 to Dec 7 11:00 (est. 99% RH): keep doors shut, move cookies and candy canes away from the doors.
-   2. Ship 93 overdue store orders ($8,673). They missed the ship date we committed to; pack them first with the lot the FEFO API picks.
+   what matters most. On the contest data in demo mode it says, in order:
+   1. Ship 93 overdue store orders ($8,673). They missed the ship date we committed to; pack them first with the lot the FEFO API picks.
+   2. Damp air at the docks Sat Dec 12 10:00 to Sun Dec 13 10:00 (est. 77% RH): keep the dock doors shut, move cookies and candy canes away from the doors.
    3. 4 items below minimum stock (worst: Candy Canes, 70 shippable vs 700): the inbound trucks are past their ETA, so check receiving first.
    4. and 5. Call Prairie Crunch Snacks (60% on time) and Golden Oven Bakery (64%).
-   6. to 9. Check the dock after last night's damp spell; pull 5,091 expired units; mark down the 61,189 units that expire before Jan 1; warn stores about 64 late deliveries.
+   6. to 8. Pull 5,091 expired units; mark down the 61,189 units that expire before Jan 1; warn stores about 64 late deliveries.
 3. **Pick the lot to pack.** In "Which lot do we pack?" choose an item: the card shows the lot to take, the next two lots,
    and how many expired or too-soon lots it skipped. The same answer is available to the packing line as a REST call.
 4. **Look at the details.** Supplier bars with the 80% / 90% thresholds, the 48 h dock humidity curve with the 65% line,
-   stock and expiry per item with inbound ETAs, late store orders, and revenue by gift basket.
-5. **Refresh the weather** with the button: it runs the SCO production, fetches the live Open-Meteo forecast and
-   creates, updates or closes humidity issues.
+   stock and expiry per item with inbound ETAs, late store orders, revenue by gift basket, and integration health.
+5. **Weather.** "Refresh weather" runs the humidity integration in the SCO production. "Use live weather" switches to
+   today's real Open-Meteo forecast (the stock and order data stay at 11 Dec); "Use demo weather" switches back. Each
+   switch closes the other mode's humidity issues, so SCO never mixes the two.
 6. **Open SCO itself.** The KPIs are in SCO's KPI API (`/api/SC/scbi/v1/kpi/...`), the late orders, late inbound shipments
    and damp spells are SCO Issues (`SC_Data.Issue`), and the IRIS BI dashboard *CrunchCo/Monday Morning* shows the cubes.
 
@@ -98,20 +102,34 @@ Item ids are matched case-insensitively. Errors never include stack traces or SQ
 
 ### 3. Humidity alerts (Data Integration + Issues)
 
-**Source.** [Open-Meteo](https://open-meteo.com/) hourly forecast (temperature, relative humidity, dew point,
+**Source.** [Open-Meteo](https://open-meteo.com/) hourly weather (temperature, relative humidity, dew point,
 precipitation) for the warehouse's coordinates in Harrisburg, PA. No API key is needed. Data is CC BY 4.0, by Open-Meteo.
+
+**Two weather modes, both labelled on screen.** The contest data is a snapshot of Friday 11 December 2026, but the real
+weather is whatever today is. Showing today's forecast next to the 11 December stock would tell two stories, so:
+
+| Mode | What it uses | "Now" | When |
+|------|--------------|-------|------|
+| **demo** (default) | `data/weather/open-meteo-harrisburg-dec2020-replay.json`: the **real** hourly weather at the warehouse for 8-14 December 2020 from the Open-Meteo historical archive, re-dated by 6 years to 8-14 December 2026. Values are unchanged; 11 Dec 2020 was also a Friday, so the weekdays match. | the demo clock, Fri 11 Dec 2026 07:00 | demos, reviews, the video |
+| **live** | today's Open-Meteo forecast through the production (falls back to `open-meteo-harrisburg-recorded.json`, a forecast we recorded on 2026-12-06, when Open-Meteo is unreachable) | the fetch time | running it for real |
+
+We picked December 2020 because it has the kind of event the alert exists for, starting inside the 48 h window: a damp spell from
+Sat 12 Dec 10:00 to Sun 13 Dec 10:00 peaking at an estimated 77% dock RH (we looked at 8-14 December of 2017-2025; six
+of those nine years had at least one damp spell that week). Switch with the "Use live weather" / "Use demo weather" button or
+`POST /crunchco/api/humidity/refresh?mode=live|demo`. Readings are stored per source, so the two modes never mix, and a
+switch closes the other mode's open humidity issues (`resolutionType` `noLongerValid`, note "Weather mode switched to ...").
+Demo issues are visibly marked: uid `HUM-LOC-WARE-001-DEMO-...`, description starting with `[Demo replay]`, and the demo
+clock in `issueData.raisedAt` / `updatedAt` (SCO stamps `recordCreatedTime` itself with the real time).
 
 **Production.** The installer adds three items to SCO's own production `SC.Core.BP.SCDefaultProduction`:
 
 | Item | Class | Role |
 |------|-------|------|
-| CrunchCo Humidity Service | `CrunchCo.Humidity.Service` | timer, every hour (`CallInterval=3600`), setting `Source=live` |
-| CrunchCo Humidity Process | `CrunchCo.Humidity.Process` | asks for the forecast; if the live call fails, falls back to the recorded file; stores readings, finds spells, syncs issues, rebuilds the humidity cube |
+| CrunchCo Humidity Service | `CrunchCo.Humidity.Service` | timer, every hour (`CallInterval=3600`), setting `Source=auto` (follow the weather mode) |
+| CrunchCo Humidity Process | `CrunchCo.Humidity.Process` | demo: reads the replay file; live: asks the operation for the forecast and falls back to the recorded file if the call fails; then stores readings, finds spells, syncs issues, rebuilds the humidity cube |
 | CrunchCo Open-Meteo | `CrunchCo.Humidity.OpenMeteoOperation` | HTTP operation (`EnsLib.HTTP.OutboundAdapter`, TLS), 1 MB response cap |
 
-**Recorded fallback.** `data/weather/open-meteo-harrisburg-recorded.json` is a real Open-Meteo response recorded on
-2026-12-06 (it contains a damp spell on Dec 6-7). The installer loads it, so the dashboard has humidity data offline.
-`POST /crunchco/api/humidity/refresh?source=recorded|live` runs the pipeline on demand (rate-limited to once per 30 s).
+`POST /crunchco/api/humidity/refresh[?mode=demo|live]` runs the pipeline on demand (rate-limited to once per 30 s).
 
 **Threshold (documented choice).** Outdoor relative humidity is the wrong signal in December: cold air at night is
 often at 90%+ RH while holding very little water. What softens cookies and makes candy canes sticky is moist air entering
@@ -140,6 +158,7 @@ The weather logic (parsing, dew point to dock RH, spell detection) is **Embedded
 | Revenue by gift basket | `RevenueByProduct` | `CrunchCoSalesLines` |
 | Supplier on-time delivery | `SupplierOnTimeDelivery` | `CrunchCoSupplierDelivery` |
 | Dock humidity, next 48 h, and open humidity issues | `WarehouseDampRisk` (watch 65%, act 80%) | `CrunchCoHumidity` |
+| Integration health: production errors by item and error type, last 24 h | `IntegrationErrors` (watch 1, act 5) | `CrunchCoIntegrationEvents` |
 
 The web page reads one endpoint, `GET /crunchco/api/monday`, which collects the KPI values through SCO's KPI API, the
 open issues from `SC_Data.Issue`, and the stock and order details, and ranks the actions. It is a static page (no
@@ -151,8 +170,29 @@ framework, no external requests) and works on a phone. The same cubes are also i
 | ![desktop](docs/screenshots/dashboard-desktop.png) | ![mobile](docs/screenshots/dashboard-mobile.png) | ![IRIS BI](docs/screenshots/iris-bi-dashboard.png) |
 
 **Dates.** The contest dataset is a snapshot "as of" 2026-12-11, so stock, orders and shipments are judged against
-that date (`CrunchCo.Config` `asOf`; set it to `live` to use the real date). Weather is always real time: the
-humidity chart and issues use the forecast from the last fetch.
+that date (`CrunchCo.Config` `asOf`; set it to `live` to use the real date). Weather follows the weather mode (above):
+in demo mode it is lined up with 11 Dec 07:00, in live mode it is today's forecast and the header says so. Integration
+health is always real time, because it is about the system running now.
+
+### 5. Community idea: production error stats ([DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772))
+
+The idea (status *Community Opportunity*) asks for an "error stats" visualizer for a production: when thousands of
+messages fail, show how many errors there are and how many of the same type, instead of opening them one by one.
+For Sam this matters because the humidity alerts depend on the weather feed: if Open-Meteo is unreachable, the
+alerts quietly run on the last good forecast. What we built:
+
+- `CrunchCo.BI.Util.ErrorSignature` (Embedded Python) turns an error text into its **type** by removing numbers, ids,
+  GUIDs and quoted values, so `Unable to open TCP/IP socket to server x:443` and `...:444` count as one type, while the
+  error code (`ERROR #6059`) is kept.
+- Cube `CrunchCoIntegrationEvents` on the production event log (`Ens.Util.Log`, errors, warnings and alerts of the last
+  7 days) with dimensions production item, error type, severity, age and day.
+- SCO KPI **`IntegrationErrors`**: errors in the last 24 h, broken down by item and error type.
+- The "Integration health" panel (counts by type, with an example message on hover) and a "Weather feed failing" entry
+  in "Do this first" when errors come from our items. The IRIS BI dashboard has a pivot of the same cube.
+
+To see it with real errors: `do ##class(CrunchCo.Setup.Demo).WeatherFeedOutage(1)` points the Open-Meteo operation at
+`weather-feed-outage.invalid` (a reserved name that never resolves), then "Use live weather" makes the production call
+it and log genuine socket errors and fallbacks. `WeatherFeedOutage(0)` restores it.
 
 ## Run it
 
@@ -172,7 +212,7 @@ Try a warehouse task from the command line:
 ```bash
 curl -u superuser:SYS http://localhost:52773/crunchco/api/lots/next/PART003          # which lot to pack
 curl -u superuser:SYS http://localhost:52773/crunchco/api/lots/next/PART003?asOf=2029-01-01   # 404 NO_SHIPPABLE_LOT
-curl -u superuser:SYS -X POST http://localhost:52773/crunchco/api/humidity/refresh?source=live
+curl -u superuser:SYS -X POST http://localhost:52773/crunchco/api/humidity/refresh?mode=live   # switch to live weather (mode=demo to switch back)
 curl -u superuser:SYS http://localhost:52773/api/SC/scbi/v1/kpi/values/SupplierOnTimeDelivery?expandDimension=supplier
 curl -u superuser:SYS -X POST -H 'Content-Type: application/json' -d '{"kpi":"LateSalesOrders"}' \
      http://localhost:52773/api/SC/scbi/v1/kpiissues
@@ -201,16 +241,16 @@ first: `zn "%SYS"  zpm "enable -map -namespaces SC"`.)
    Analytics on `/csp/sc` (it ships disabled, so IRIS BI returns 403)
 1. loads the contest dataset into `SC_Data` (31k rows, about 1 s; the CSV headers don't match the SCO column names,
    so the loader maps them explicitly)
-2. settings; 3. recorded weather; 4. builds the 5 cubes and SCO's own cubes; 5. creates or updates the 6 KPIs through
-   SCO's KPI API and reads each value back; 6. generates the KPI issues; 7. adds the humidity items to the SCO
-   production; 8. imports the IRIS BI pivots and dashboard
+2. settings; 3. weather in the current mode (demo by default); 4. builds the 6 cubes and SCO's own cubes; 5. creates
+   or updates the 7 KPIs through SCO's KPI API and reads each value back; 6. generates the KPI issues; 7. adds the
+   humidity items to the SCO production; 8. imports the IRIS BI pivots and dashboard
 
 ## Tests
 
 ```bash
-# unit tests (%UnitTest): 82 assertions, exit code 0 only if all pass
+# unit tests (%UnitTest): 109 assertions, exit code 0 only if all pass
 docker compose exec crunchco iris session IRIS -U SC '##class(CrunchCo.Tests.Run).Main()'
-# HTTP smoke test of the running container (12 checks)
+# HTTP smoke test of the running container (15 checks)
 scripts/smoke.sh
 # screenshots (Playwright): python tests/screenshots.py http://127.0.0.1:52773 docs/screenshots
 ```
@@ -221,20 +261,25 @@ scripts/smoke.sh
 - `CrunchCo.Tests.Humidity` checks dew point to dock RH, parsing and size or format rejection of payloads, spell
   detection (with a control: `minHours=2` finds the 2-hour spell that the 3-hour rule leaves out), and the SCO issue
   life cycle: create, update without duplicates, close when the spell leaves the forecast, reopen, and stay open once started.
+  It also checks that demo and live readings stay apart, that a switch closes the other mode's issues, and that duplicate
+  hours are counted once (control: with that guard removed, the test fails).
+- `CrunchCo.Tests.Integration` checks error signatures (numbers, ids and quoted values merge; different errors stay apart)
+  and that 3 errors of one type in the last 24 h become one group of 3 in the API, the cube and the KPI, while info lines
+  and older errors are left out.
 
 ## Bonus table
 
 | Bonus | Points | Claimed | Evidence |
 |-------|--------|---------|----------|
-| Build your own dataset | 3 | Yes | `data/weather/open-meteo-harrisburg-recorded.json`: hourly weather we recorded for the warehouse location, used as input to the humidity alerts (stored in `CrunchCo_Data.HumidityReading`, cube `CrunchCoHumidity`) |
-| Business Intelligence visualization (external BI tool) | 3 | No | We use IRIS BI inside SCO, not an external BI tool |
-| Embedded Python | 3 | Yes | `CrunchCo.Humidity.Analyzer` (Open-Meteo parsing, dock RH, damp spells), `CrunchCo.Setup.Loader` (dataset loader) |
-| Docker container | 2 | Yes | `Dockerfile`, `docker-compose.yml`; commands above, including warehouse tasks |
-| IPM package | 2 | Yes | `module.xml`; install and check steps above |
+| Build your own dataset | 3 | Yes | Our weather datasets for the warehouse, used as input to the humidity alerts: [`data/weather/`](data/weather/README.md) (a week of real hourly history re-dated to the contest week, and a recorded live forecast), loaded into `CrunchCo_Data.HumidityReading` and cube `CrunchCoHumidity` |
+| Business Intelligence visualization (external BI tool, such as Power BI or Tableau) | 3 | No | We built the reports in IRIS BI inside SCO and in our own dashboard, not in an external BI tool |
+| Embedded Python | 3 | Yes | `CrunchCo.Humidity.Analyzer` (Open-Meteo parsing, dock RH, damp spells), `CrunchCo.Setup.Loader` (dataset loader), `CrunchCo.BI.Util.ErrorSignature` |
+| Docker container | 2 | Yes | `Dockerfile`, `docker-compose.yml`; launch and warehouse-task commands in [Run it](#run-it) |
+| IPM package | 2 | Yes | `module.xml`; install command and how to check it in [IPM](#ipm-into-an-existing-sco-instance) |
+| Community Idea | 4 | Yes | [DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772), production error stats: see [section 5](#5-community-idea-production-error-stats-dpi-i-772) |
+| SCO bug report | up to 3 | Yes | 3 reproducible bugs, see [Bugs found in SCO](#bugs-found-in-sco) |
 | Online demo | 2 | No | |
 | Video (5 min or less) | 3 | Pending | |
-| SCO bug report | up to 3 | Yes | see [Bugs found in SCO](#bugs-found-in-sco) |
-| Community Idea | 4 | No | |
 | Survey | 1 | Pending | |
 | Developer Community article | 2 + 1 | Pending | |
 
@@ -254,12 +299,12 @@ results are in [docs/SCO-BUGS.md](docs/SCO-BUGS.md).
 
 ```
 src/CrunchCo/API        REST dispatch, FEFO lots, Monday summary, errors
-src/CrunchCo/BI         5 cubes, helper functions, IRIS BI pivots and dashboard
+src/CrunchCo/BI         6 cubes, helper functions, IRIS BI pivots and dashboard
 src/CrunchCo/Humidity   production items, Embedded Python analyzer, issue sync, pipeline
-src/CrunchCo/Setup      installer and dataset loader
+src/CrunchCo/Setup      installer, dataset loader, demo helpers
 src/CrunchCo/Tests      %UnitTest classes and runner
 kpi/                    SCO KPI definitions (JSON, as sent to the KPI API)
-data/                   contest dataset (MIT, InterSystems) and recorded weather
+data/                   contest dataset (MIT, InterSystems) and our weather datasets
 web/                    the dashboard (HTML, CSS, JS)
 ```
 
@@ -267,5 +312,6 @@ web/                    the dashboard (HTML, CSS, JS)
 
 - Code: MIT, see `LICENSE`.
 - Dataset in `data/dataset`: the contest dataset by InterSystems (MIT, see `data/dataset/LICENSE-dataset`).
-- Weather data: [Open-Meteo.com](https://open-meteo.com/), CC BY 4.0.
+- Weather data: [Open-Meteo.com](https://open-meteo.com/), CC BY 4.0 (forecast API and Historical Weather API, which is
+  based on ERA5 reanalysis from the Copernicus Climate Change Service).
 - `superuser` / `SYS` are the community image's local demo credentials. Change them before exposing the container anywhere.

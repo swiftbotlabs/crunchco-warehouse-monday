@@ -35,5 +35,8 @@ check 400 "$API/lots/next/PART003?asOf=2027-02-30" 'j["error"]["code"]=="BAD_DAT
 check 400 "$API/lots/next/PART003?minDays=999" 'j["error"]["code"]=="BAD_MIN_DAYS"' -u "$AUTH"
 check 400 "$API/lots/next/bad%20id" 'j["error"]["code"]=="BAD_ITEM"' -u "$AUTH"
 check 200 "$API/monday" 'len(j["actions"])>=3 and len(j["kpis"])>=5 and all(k.get("value") is not None for k in j["kpis"])' -u "$AUTH"
+check 200 "$API/monday" 'j["humidity"]["mode"] in ("demo","live") and (j["humidity"]["mode"]!="demo" or j["humidity"]["fetchedAt"]=="2026-12-11T07:00")' -u "$AUTH"
+check 200 "$API/monday" '"groups" in j["integration"] and any(k["name"]=="IntegrationErrors" for k in j["kpis"])' -u "$AUTH"
+check 400 "$API/humidity/refresh?mode=bogus" 'j["error"]["code"]=="BAD_MODE"' -u "$AUTH" -X POST
 check 200 "$BASE/crunchco/index.html" ''
 echo "SMOKE PASSED: $pass checks"
