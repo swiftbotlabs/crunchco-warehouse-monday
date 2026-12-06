@@ -1,5 +1,5 @@
-/// Business process: gets weather from the Open-Meteo operation (or the recorded file when the
-/// source is "recorded" or the live call fails), stores the readings, finds damp spells and
+/// Business process: gets weather from the Open-Meteo operation (live mode; the recorded file when
+/// the live call fails) or from the demo replay file (demo mode), stores the readings, finds damp spells and
 /// creates or updates SCO issues, then refreshes the humidity cube.
 Class CrunchCo.Humidity.Process Extends Ens.BusinessProcess [ ClassType = persistent ]
 {
@@ -12,6 +12,11 @@ Parameter SETTINGS = "WeatherTarget:Basic";
 Method OnRequest(pRequest As CrunchCo.Humidity.FetchRequest, Output pResponse As Ens.StringResponse) As %Status
 {
     set source = pRequest.Source, payload = "", fetchedAt = ""
+    if (source = "auto") || (source = "") set source = ##class(CrunchCo.Config).WeatherMode()
+    if source = "demo" {
+        set sc = ##class(CrunchCo.Humidity.Pipeline).ReadDemo(.payload, .fetchedAt)
+        quit:$$$ISERR(sc) sc
+    }
     if source = "live" {
         set sc = ..SendRequestSync(..WeatherTarget, pRequest, .weather, 30)
         if $$$ISOK(sc) && $isobject($get(weather)) {

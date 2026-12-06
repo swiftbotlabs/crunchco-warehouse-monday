@@ -35,7 +35,7 @@ ClassMethod StorePayload(payload As %String, locationId As %String, source As %S
 import json, re, iris
 if len(payload) > maxLen:
     raise ValueError("weather payload too large")
-if source not in ("live", "recorded"):
+if source not in ("live", "recorded", "demo"):
     raise ValueError("bad source")
 if not re.match(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$", fetchedAt or ""):
     raise ValueError("bad fetchedAt")
@@ -62,25 +62,32 @@ for i, t in enumerate(times):
     dock = analyzer.DockRH(float(d), float(dockC))
     fut = 1 if t > fetchedAt else 0
     fc += fut
-    ins.execute(locationId + "|" + t, locationId, t.replace("T", " ") + ":00",
+    ins.execute(locationId + "|" + source + "|" + t, locationId, t.replace("T", " ") + ":00",
                 temp[i], rh[i], d, pr[i] if isinstance(pr[i], (int, float)) else 0, dock, fut, source,
                 fetchedAt.replace("T", " ") + ":00")
     stored += 1
 return json.dumps({"stored": stored, "forecastHours": fc, "from": times[0] if times else None, "to": times[-1] if times else None})
 }
 
-/// Damp spells in readings at or after fromTs (ODBC timestamp) for a location.
-/// Returns a JSON array of {start,end,hours,peakDockRH,maxDewPointC,severity}.
-ClassMethod FindSpells(locationId As %String, fromTs As %String, threshold As %Float, severe As %Float, minHours As %Integer) As %String [ Language = python ]
+/// Damp spells in readings at or after fromTs (ODBC timestamp) for a location, from one source
+/// (demo, live or recorded; "" = any). Returns a JSON array of {start,end,hours,peakDockRH,maxDewPointC,severity}.
+ClassMethod FindSpells(locationId As %String, fromTs As %String, threshold As %Float, severe As %Float, minHours As %Integer, source As %String = "") As %String [ Language = python ]
 {
 import json, iris
-rs = iris.sql.exec("SELECT readingTime, dockRH, dewPointC FROM CrunchCo_Data.HumidityReading WHERE locationId = ? AND readingTime >= ? ORDER BY readingTime", locationId, fromTs)
+if source:
+    rs = iris.sql.exec("SELECT readingTime, dockRH, dewPointC FROM CrunchCo_Data.HumidityReading WHERE locationId = ? AND readingTime >= ? AND source = ? ORDER BY readingTime", locationId, fromTs, source)
+else:
+    rs = iris.sql.exec("SELECT readingTime, dockRH, dewPointC FROM CrunchCo_Data.HumidityReading WHERE locationId = ? AND readingTime >= ? ORDER BY readingTime", locationId, fromTs)
 spells, cur = [], None
 def close(c):
     if c and c["hours"] >= minHours:
         c["severity"] = 3 if c["peakDockRH"] >= severe else 2
         spells.append(c)
+prev = None
 for t, dock, dew in rs:
+    if t == prev:      # one reading per hour (guards against duplicate rows)
+        continue
+    prev = t
     dock = float(dock or 0)
     if dock >= threshold:
         if cur is None:

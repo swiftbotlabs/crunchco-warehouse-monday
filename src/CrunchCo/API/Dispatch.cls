@@ -69,12 +69,15 @@ ClassMethod Run(what As %String, arg As %String = "") As %Status [ Private ]
         } elseif what = "Monday" {
             set out = ##class(CrunchCo.API.Monday).Build()
         } elseif what = "RefreshHumidity" {
-            set source = $get(%request.Data("source", 1), "live")
-            if (source '= "live") && (source '= "recorded") do ##class(CrunchCo.API.Error).Throw("400 Bad Request", "BAD_SOURCE", "source must be live or recorded.")
-            // at most one refresh per 30 seconds (each one calls Open-Meteo)
+            // optional ?mode=demo|live switches the weather mode first (it is stored for the hourly service too)
+            set mode = $get(%request.Data("mode", 1))
+            if (mode '= "") && (mode '= "demo") && (mode '= "live") do ##class(CrunchCo.API.Error).Throw("400 Bad Request", "BAD_MODE", "mode must be demo or live.")
+            // at most one refresh per 30 seconds (a live refresh calls Open-Meteo)
             set last = $get(^CrunchCo.Humidity("lastRefreshRequest"))
             if (last '= "") && ($zhorolog - last < 30) && (last <= $zhorolog) do ##class(CrunchCo.API.Error).Throw("429 Too Many Requests", "RATE_LIMITED", "Humidity was refreshed less than 30 seconds ago.")
             set ^CrunchCo.Humidity("lastRefreshRequest") = $zhorolog
+            if mode '= "" set ^CrunchCo.Config("weatherMode") = mode
+            set source = "auto"
             set out = ##class(CrunchCo.Humidity.Pipeline).Refresh(source)
         }
         write out.%ToJSON()

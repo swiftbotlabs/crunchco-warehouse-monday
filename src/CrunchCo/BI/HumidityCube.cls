@@ -9,7 +9,7 @@ XData Cube [ XMLNamespace = "http://www.intersystems.com/deepsee" ]
  countMeasureName="%COUNT" defaultListing="Readings" disabled="false">
   <dimension name="horizon" displayName="Horizon" hasAll="false">
     <hierarchy name="H1">
-      <level name="h" displayName="Horizon" sourceExpression="##class(CrunchCo.BI.Util).HumidityHorizon(%source.readingTime)"/>
+      <level name="h" displayName="Horizon" sourceExpression="##class(CrunchCo.BI.Util).HumidityHorizon(%source.readingTime,%source.source)"/>
     </hierarchy>
   </dimension>
   <dimension name="band" displayName="Dock humidity band" hasAll="false">

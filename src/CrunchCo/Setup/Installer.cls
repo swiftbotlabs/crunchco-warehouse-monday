@@ -17,10 +17,13 @@ ClassMethod Run(appDir As %String = "/home/irisowner/crunchco", verbose As %Bool
         if 'r.ok $$$ThrowStatus($$$ERROR($$$GeneralError, "Dataset load reported errors"))
 
         do ..Log(verbose, "2/8 Settings")
+        // readings stored before v1.1 used the key location|time; they are now location|source|time
+        &sql(DELETE FROM CrunchCo_Data.HumidityReading WHERE uid NOT LIKE '%|%|%')
         set ^CrunchCo.Config("weatherFile") = appDir_"/data/weather/open-meteo-harrisburg-recorded.json"
+        set ^CrunchCo.Config("demoWeatherFile") = appDir_"/data/weather/open-meteo-harrisburg-dec2020-replay.json"
 
-        do ..Log(verbose, "3/8 Recorded weather (so the dashboard has humidity data offline)")
-        set h = ##class(CrunchCo.Humidity.Pipeline).RunOnce("recorded")
+        do ..Log(verbose, "3/8 Weather in the current mode ("_##class(CrunchCo.Config).WeatherMode()_"; demo = replay aligned with the as-of date)")
+        set h = ##class(CrunchCo.Humidity.Pipeline).RunOnce("auto")
         do ..Log(verbose, "    "_h.stored.stored_" hourly readings, "_h.spells.%Size()_" damp spell(s)")
 
         do ..Log(verbose, "4/8 Building cubes")
@@ -93,7 +96,7 @@ ClassMethod InstallProduction() As %Status
     set prod = ##class(Ens.Config.Production).%OpenId(prodName)
     quit:'$isobject(prod) $$$ERROR($$$GeneralError, "Production "_prodName_" not found")
     set items = $listbuild(
-        $listbuild("CrunchCo Humidity Service", "CrunchCo.Humidity.Service", "CallInterval=3600|Source=live"),
+        $listbuild("CrunchCo Humidity Service", "CrunchCo.Humidity.Service", "CallInterval=3600|Source=auto"),
         $listbuild("CrunchCo Humidity Process", "CrunchCo.Humidity.Process", ""),
         $listbuild("CrunchCo Open-Meteo", "CrunchCo.Humidity.OpenMeteoOperation", "HTTPServer=api.open-meteo.com|HTTPPort=443|SSLConfig=CrunchCoTLS|ResponseTimeout=20"))
     set ptr = 0

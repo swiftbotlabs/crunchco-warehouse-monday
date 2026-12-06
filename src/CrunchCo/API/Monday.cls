@@ -106,6 +106,8 @@ ClassMethod LateOrders(asOfH As %Integer) As %DynamicObject
     }
     &sql(SELECT COUNT(*), SUM(orderValue), MIN(committedShipDate) INTO :n, :v, :oldest FROM SC_Data.SalesOrder WHERE orderStatus IN ('Open','PartialShip') AND committedShipDate < :asOf)
     set out.overdueCount = +$get(n), out.overdueValue = +$get(v), out.oldestCommittedShip = $extract($get(oldest), 1, 10)
+    set out.inTransitLateCount = 0, it = out.byStatus.%GetIterator()
+    while it.%GetNext(, .r) { if r.label = "Late - in transit" set out.inTransitLateCount = r.value }
     quit out
 }
 
@@ -150,11 +152,12 @@ ClassMethod Inbound(item As %String) As %DynamicObject
 ClassMethod Humidity() As %DynamicObject
 {
     set last = $get(^CrunchCo.Humidity("lastFetch"))
-    set out = {"fetchedAt":($listget(last, 1)), "source":($listget(last, 2)), "threshold":(+##class(CrunchCo.Config).Get("humidityThreshold")), "severe":(+##class(CrunchCo.Config).Get("humiditySevere")), "dockTempC":(+##class(CrunchCo.Config).Get("dockTempC")), "hours":[], "openIssues":[]}
+    set mode = ##class(CrunchCo.Config).WeatherMode()
+    set out = {"mode":(mode), "demoClock":(##class(CrunchCo.Config).Get("demoClock")), "fetchedAt":($listget(last, 1)), "source":($listget(last, 2)), "threshold":(+##class(CrunchCo.Config).Get("humidityThreshold")), "severe":(+##class(CrunchCo.Config).Get("humiditySevere")), "dockTempC":(+##class(CrunchCo.Config).Get("dockTempC")), "hours":[], "openIssues":[]}
     if out.fetchedAt '= "" {
         set nowTs = $translate(out.fetchedAt, "T", " ")_":00", h = $zdatetimeh(nowTs, 3)
         set fromTs = $zdatetime(($piece(h, ",") - 1)_","_$piece(h, ",", 2), 3), toTs = $zdatetime(($piece(h, ",") + 2)_","_$piece(h, ",", 2), 3)
-        set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT readingTime, outdoorTempC, outdoorRH, dewPointC, dockRH, isForecast FROM CrunchCo_Data.HumidityReading WHERE locationId = ? AND readingTime >= ? AND readingTime <= ? ORDER BY readingTime", ##class(CrunchCo.Config).Get("warehouse"), fromTs, toTs)
+        set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT readingTime, outdoorTempC, outdoorRH, dewPointC, dockRH, isForecast FROM CrunchCo_Data.HumidityReading WHERE locationId = ? AND source = ? AND readingTime >= ? AND readingTime <= ? ORDER BY readingTime", ##class(CrunchCo.Config).Get("warehouse"), out.source, fromTs, toTs)
         set peak = 0
         while rs.%Next() {
             do out.hours.%Push({"t":($extract(rs.readingTime, 1, 16)), "tempC":(+rs.outdoorTempC), "outdoorRH":(+rs.outdoorRH), "dewPointC":(+rs.dewPointC), "dockRH":(+rs.dockRH), "forecast":(+rs.isForecast)})

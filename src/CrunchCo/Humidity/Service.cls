@@ -5,7 +5,8 @@ Class CrunchCo.Humidity.Service Extends Ens.BusinessService
 Parameter ADAPTER = "Ens.InboundAdapter";
 
 /// "live" or "recorded"
-Property Source As %String(VALUELIST = ",live,recorded") [ InitialExpression = "live" ];
+/// auto = the configured weather mode (CrunchCo.Config WEATHERMODE); demo, live or recorded force one.
+Property Source As %String(VALUELIST = ",auto,demo,live,recorded") [ InitialExpression = "auto" ];
 
 Property Target As %String [ InitialExpression = "CrunchCo Humidity Process" ];
 

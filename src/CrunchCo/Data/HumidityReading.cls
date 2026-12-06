@@ -3,7 +3,7 @@
 Class CrunchCo.Data.HumidityReading Extends (%Persistent, %JSON.Adaptor)
 {
 
-/// locationId + "|" + reading hour, e.g. LOC-WARE-001|2026-12-07T02:00
+/// locationId|source|readingTime (source: demo, live or recorded, so the demo replay and live data never mix)
 Property uid As %String(MAXLEN = 80) [ Required ];
 
 Index uidIdx On uid [ Unique ];
@@ -30,7 +30,7 @@ Property dockRH As %Numeric(SCALE = 0);
 Property isForecast As %Boolean;
 
 /// live = fetched from Open-Meteo, recorded = loaded from the recorded file.
-Property source As %String(VALUELIST = ",live,recorded");
+Property source As %String(VALUELIST = ",live,recorded,demo");
 
 /// Local time the batch this reading belongs to was fetched (or recorded).
 Property fetchedAt As %TimeStamp;

@@ -56,14 +56,22 @@
     showLogin("");
   });
 
-  $("refreshWeather").addEventListener("click", function () {
-    var b = $("refreshWeather");
-    b.disabled = true; b.textContent = "Refreshing\u2026";
-    api("/humidity/refresh?source=live", { method: "POST" }).then(function (r) {
-      b.textContent = r.status === 200 ? "Weather updated" : (r.body.error ? r.body.error.message : "Refresh failed");
+  /* weather: refresh in the current mode, or switch between the demo replay and live Open-Meteo */
+  function weatherCall(b, query, label) {
+    b.disabled = true; b.textContent = "Working\u2026";
+    api("/humidity/refresh" + query, { method: "POST" }).then(function (r) {
+      b.textContent = r.status === 200 ? "Done" : (r.body.error ? r.body.error.message : "Failed");
       return load();
-    }).catch(function () { b.textContent = "Refresh failed"; })
-      .then(function () { setTimeout(function () { b.disabled = false; b.textContent = "Refresh weather"; }, 2500); });
+    }).catch(function () { b.textContent = "Failed"; })
+      .then(function () { setTimeout(function () { b.disabled = false; b.textContent = label(); }, 2500); });
+  }
+  function modeLabel() { return weatherMode() === "demo" ? "Use live weather" : "Use demo weather"; }
+  function weatherMode() { var m = window.__monday; return (m && m.humidity && m.humidity.mode) || "demo"; }
+  $("refreshWeather").addEventListener("click", function () {
+    weatherCall($("refreshWeather"), "", function () { return "Refresh weather"; });
+  });
+  $("weatherMode").addEventListener("click", function () {
+    weatherCall($("weatherMode"), "?mode=" + (weatherMode() === "demo" ? "live" : "demo"), modeLabel);
   });
 
   function load() {
@@ -80,11 +88,16 @@
   /* ---------- rendering ---------- */
   function render(m) {
     window.__monday = m;
-    $("asof").innerHTML = "Data as of <strong>" + esc(m.asOfLabel) + "</strong>";
     var h = m.humidity || {};
-    $("weatherMeta").innerHTML = h.fetchedAt
-      ? "Weather <strong>" + esc(h.source === "live" ? "live" : "recorded") + "</strong>, fetched " + esc(h.fetchedAt.replace("T", " ")) + " ET"
-      : "No weather yet";
+    var demo = h.mode === "demo";
+    $("asof").innerHTML = "Data as of <strong>" + esc(m.asOfLabel) + (demo && h.fetchedAt ? ", " + esc(h.fetchedAt.slice(11, 16)) : "") + "</strong>";
+    $("weatherMeta").innerHTML = !h.fetchedAt ? "No weather yet"
+      : demo ? "Weather: <strong>demo replay</strong> (real Dec 2020 history, re-dated to this week)"
+      : "Weather: <strong>" + (h.source === "live" ? "live Open-Meteo" : "recorded file (Open-Meteo offline)") + "</strong>, fetched " + esc(h.fetchedAt.replace("T", " ")) + " ET";
+    $("weatherMeta").title = demo
+      ? "Real hourly Open-Meteo history for the warehouse, 8-14 Dec 2020, moved to 8-14 Dec 2026 so it lines up with the data snapshot. The clock is set to Fri 11 Dec 2026 07:00."
+      : "Today's real forecast. Stock and order data stay at their snapshot date.";
+    $("weatherMode").textContent = modeLabel();
     renderKpis(m);
     renderActions(m.actions || []);
     renderSuppliers(m.suppliers || [], kpi(m, "SupplierOnTimeDelivery"));
@@ -98,11 +111,11 @@
   function kpi(m, name) { return (m.kpis || []).filter(function (k) { return k.name === name; })[0] || {}; }
 
   var KPI_VIEW = [
-    { name: "SupplierOnTimeDelivery", label: "Supplier on-time", unit: "%", link: "#suppliers", foot: function (k) { return k.details ? fmt(k.details.rawValue) + " of " + fmt(k.details.baseValue) + " deliveries" : ""; }, thr: function (k) { return "watch < " + k.watching + "%, act < " + k.warning + "%"; } },
-    { name: "ExpiringInventoryPct", label: "Inventory expiring", unit: "%", link: "#stock", foot: function (k, m) { return k.details ? fmt(k.details.rawValue) + " units can't ship (before " + day(m.shipCutoff) + ")" : ""; }, thr: function (k) { return "watch \u2265 " + k.watching + "%"; } },
-    { name: "LateSalesOrders", label: "Late store orders", unit: "", link: "#orders", foot: function (k, m) { return fmt(m.lateOrders.overdueCount) + " not shipped yet"; }, thr: function (k) { return "SCO issues"; } },
-    { name: "InboundShipmentsLate", label: "Inbound arriving late", unit: "", link: "#suppliers", foot: function () { return "trucks past the date we asked for"; }, thr: function () { return "SCO issues"; } },
-    { name: "WarehouseDampRisk", label: "Dock humidity peak, 48 h", unit: "%", link: "#humidity", foot: function (k, m) { return "est. RH at " + m.humidity.dockTempC + "\u00b0C dock"; }, thr: function (k) { return "act \u2265 " + k.warning + "%"; } }
+    { name: "SupplierOnTimeDelivery", label: "Suppliers delivering on time", unit: "%", link: "#suppliers", foot: function (k) { return k.details ? fmt(k.details.rawValue) + " of " + fmt(k.details.baseValue) + " deliveries came by the PO date" : ""; }, thr: function (k) { return "watch < " + k.watching + "%, act < " + k.warning + "%"; } },
+    { name: "ExpiringInventoryPct", label: "Stock too old to ship to stores", unit: "%", link: "#stock", foot: function (k, m) { return k.details ? fmt(k.details.rawValue) + " of " + fmt(k.details.baseValue) + " units expire before " + day(m.shipCutoff) + " (stores need " + m.minShelfLifeDays + " days)" : ""; }, thr: function (k) { return "watch \u2265 " + k.watching + "%"; } },
+    { name: "LateSalesOrders", label: "Late store orders", unit: "", link: "#orders", foot: function (k, m) { return fmt(m.lateOrders.overdueCount) + " not shipped, " + fmt(m.lateOrders.inTransitLateCount) + " arriving late"; }, thr: function (k) { return "SCO issues"; } },
+    { name: "InboundShipmentsLate", label: "Inbound arriving late", unit: "", link: "#suppliers", foot: function () { return "trucks on the road, past the date we asked for"; }, thr: function () { return "SCO issues"; } },
+    { name: "WarehouseDampRisk", label: "Dock humidity, next 48 h", unit: "%", link: "#humidity", foot: function (k, m) { return "highest est. RH at the " + m.humidity.dockTempC + "\u00b0C dock; alert at " + m.humidity.threshold + "%"; }, thr: function (k) { return "act \u2265 " + k.warning + "%"; } }
   ];
 
   function renderKpis(m) {
@@ -166,7 +179,8 @@
   function renderHumidity(h) {
     var hours = h.hours || [];
     var el = $("humChart");
-    $("humHint").innerHTML = "Open-Meteo dew point &rarr; est. RH at a " + esc(h.dockTempC) + "&deg;C dock &middot; issue at " + esc(h.threshold) + "% for 3 h+";
+    $("humHint").innerHTML = (h.mode === "demo" ? "<strong>Demo replay</strong> of real Dec 2020 weather &middot; " : "Live Open-Meteo &middot; ") +
+      "dew point &rarr; est. RH at a " + esc(h.dockTempC) + "&deg;C dock &middot; SCO issue at " + esc(h.threshold) + "% for 3 h+";
     if (!hours.length) { el.innerHTML = '<p class="hint">No weather data yet. Press "Refresh weather".</p>'; return; }
     var W = 520, H = 190, L = 34, R = 8, T = 10, B = 28;
     var x = function (i) { return L + (W - L - R) * i / Math.max(1, hours.length - 1); };

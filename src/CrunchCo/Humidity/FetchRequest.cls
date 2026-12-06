@@ -3,7 +3,8 @@ Class CrunchCo.Humidity.FetchRequest Extends Ens.Request
 {
 
 /// "live" (Open-Meteo, recorded file as fallback) or "recorded" (recorded file only).
-Property Source As %String(VALUELIST = ",live,recorded") [ InitialExpression = "live" ];
+/// auto = the configured weather mode (CrunchCo.Config WEATHERMODE); demo, live or recorded force one.
+Property Source As %String(VALUELIST = ",auto,demo,live,recorded") [ InitialExpression = "auto" ];
 
 Storage Default
 {

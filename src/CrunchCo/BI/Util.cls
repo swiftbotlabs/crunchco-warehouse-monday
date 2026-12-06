@@ -146,11 +146,13 @@ $select($extract(..SalesOrderLateStatus(orderUid), 1, 4) = "Late": "Late", 1: "N
 }
 
 /// Horizon of a humidity reading relative to the latest weather fetch:
-/// "Next 48h" (fetch time up to 48 h ahead, plus the 6 h before it), "Past", "Later".
-ClassMethod HumidityHorizon(readingTime As %String) As %String
+/// "Next 48h" (fetch time up to 48 h ahead, plus the 6 h before it), "Past", "Later";
+/// "Other source" for readings that are not from the source of the latest fetch (demo vs live).
+ClassMethod HumidityHorizon(readingTime As %String, source As %String = "") As %String
 {
-    set last = $listget($get(^CrunchCo.Humidity("lastFetch")), 1)
+    set lastFetch = $get(^CrunchCo.Humidity("lastFetch")), last = $listget(lastFetch, 1)
     quit:last="" "Past"
+    quit:(source '= "")&&(source '= $listget(lastFetch, 2)) "Other source"
     set now = $zdatetimeh($translate(last, "T", " ")_":00", 3), t = $zdatetimeh(readingTime, 3)
     set hours = (($piece(t, ",") - $piece(now, ",")) * 86400 + $piece(t, ",", 2) - $piece(now, ",", 2)) / 3600
     quit $select(hours < -6: "Past", hours <= ##class(CrunchCo.Config).Get("humidityHorizonHours"): "Next 48h", 1: "Later")

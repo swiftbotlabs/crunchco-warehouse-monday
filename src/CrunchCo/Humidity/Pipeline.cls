@@ -16,7 +16,23 @@ ClassMethod WarehouseLatLon(Output lat As %String, Output lon As %String) As %St
 /// Read the recorded Open-Meteo file (configured in CrunchCo.Config WEATHERFILE).
 ClassMethod ReadRecorded(Output payload As %String, Output fetchedAt As %String) As %Status
 {
-    set file = ##class(CrunchCo.Config).Get("weatherFile")
+    quit ..ReadFile(##class(CrunchCo.Config).Get("weatherFile"), .payload, .fetchedAt)
+}
+
+/// Read the demo replay file; the "fetch time" is the demo clock (CrunchCo.Config DEMOCLOCK).
+ClassMethod ReadDemo(Output payload As %String, Output fetchedAt As %String) As %Status
+{
+    set sc = ..ReadFile(##class(CrunchCo.Config).Get("demoWeatherFile"), .payload, .fetchedAt)
+    quit:$$$ISERR(sc) sc
+    set fetchedAt = ##class(CrunchCo.Config).Get("demoClock")
+    if '$match(fetchedAt, "\d{4}-\d{2}-\d{2}T\d{2}:\d{2}") quit $$$ERROR($$$GeneralError, "demoClock must look like 2026-12-11T07:00")
+    quit $$$OK
+}
+
+/// A wrapped Open-Meteo response: {"recordedAt":..., "response":{...}}.
+ClassMethod ReadFile(file As %String, Output payload As %String, Output fetchedAt As %String) As %Status
+{
+    set payload = "", fetchedAt = ""
     if '##class(%File).Exists(file) quit $$$ERROR($$$GeneralError, "Recorded weather file not found: "_file)
     if ##class(%File).GetFileSize(file) > 2000000 quit $$$ERROR($$$GeneralError, "Recorded weather file too large")
     set stream = ##class(%Stream.FileCharacter).%New()
@@ -40,17 +56,23 @@ ClassMethod Ingest(payload As %String, source As %String, fetchedAt As %String) 
     set ^CrunchCo.Humidity("lastFetch") = $listbuild(fetchedAt, source, $zdatetime($ztimestamp, 3) _ "Z")
     set nowTs = $translate(fetchedAt, "T", " ")_":00"
     set h = $zdatetimeh(nowTs, 3), fromTs = $zdatetime(($piece(h, ",") - ($piece(h, ",", 2) < 21600))_","_(($piece(h, ",", 2) - 21600) # 86400), 3)
-    set spells = ##class(CrunchCo.Humidity.Analyzer).FindSpells(wh, fromTs, +##class(CrunchCo.Config).Get("humidityThreshold"), +##class(CrunchCo.Config).Get("humiditySevere"), +##class(CrunchCo.Config).Get("humidityMinHours"))
+    set spells = ##class(CrunchCo.Humidity.Analyzer).FindSpells(wh, fromTs, +##class(CrunchCo.Config).Get("humidityThreshold"), +##class(CrunchCo.Config).Get("humiditySevere"), +##class(CrunchCo.Config).Get("humidityMinHours"), source)
     set issues = ##class(CrunchCo.Humidity.Issues).Sync(wh, spells, nowTs, source)
     set sc = ##class(%DeepSee.Utils).%BuildCube("CrunchCoHumidity", 0, 0)
     quit {"source":(source), "fetchedAt":(fetchedAt), "stored":(stored), "spells":([].%FromJSON(spells)), "issues":(issues), "cubeBuilt":($$$ISOK(sc))}
 }
 
 /// Run one ingest outside the production (used by the REST API, setup and tests).
-/// source "live" tries Open-Meteo directly and falls back to the recorded file.
-ClassMethod RunOnce(source As %String = "live") As %DynamicObject
+/// source "auto" follows the weather mode; "live" tries Open-Meteo directly and falls back to
+/// the recorded file; "demo" replays the demo file at the demo clock.
+ClassMethod RunOnce(source As %String = "auto") As %DynamicObject
 {
+    if (source = "auto") || (source = "") set source = ##class(CrunchCo.Config).WeatherMode()
     set payload = "", fetchedAt = "", used = source
+    if source = "demo" {
+        set sc = ..ReadDemo(.payload, .fetchedAt)
+        if $$$ISERR(sc) throw ##class(%Exception.StatusException).CreateFromStatus(sc)
+    }
     if source = "live" {
         set sc = ..FetchLive(.payload, .fetchedAt)
         if $$$ISERR(sc) set used = "recorded"
@@ -87,7 +109,7 @@ ClassMethod FetchLive(Output payload As %String, Output fetchedAt As %String) As
 
 /// Refresh on request (REST API): through the production's humidity service when the
 /// production is running (so the run shows up in the message trace), otherwise in-process.
-ClassMethod Refresh(source As %String = "live") As %DynamicObject
+ClassMethod Refresh(source As %String = "auto") As %DynamicObject
 {
     set running = 0
     try { set running = ##class(Ens.Director).IsProductionRunning() } catch {}

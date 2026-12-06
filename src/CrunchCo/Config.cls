@@ -28,14 +28,37 @@ Parameter HUMIDITYSEVERE = 80;
 /// A damp spell must last at least this many consecutive hours before we raise an issue.
 Parameter HUMIDITYMINHOURS = 3;
 
-/// Weather source: "live" (Open-Meteo, falls back to the recorded file when offline) or "recorded".
-Parameter WEATHERSOURCE = "live";
+/// Weather mode.
+///  "demo": replay of real Open-Meteo history (8-14 Dec 2020, re-dated to 2026) with the clock at
+///          DEMOCLOCK, so the weather lines up with the dataset's as-of date (the default).
+///  "live": today's real Open-Meteo forecast (falls back to the recorded file when offline).
+///          The stock and order data stay at their as-of date.
+Parameter WEATHERMODE = "demo";
+
+/// The demo clock: Friday 11 Dec 2026, 07:00 at the warehouse (local time).
+Parameter DEMOCLOCK = "2026-12-11T07:00";
+
+/// Demo replay file (see the description inside it).
+Parameter DEMOWEATHERFILE = "/home/irisowner/crunchco/data/weather/open-meteo-harrisburg-dec2020-replay.json";
 
 /// Recorded Open-Meteo response used offline and in tests.
 Parameter WEATHERFILE = "/home/irisowner/crunchco/data/weather/open-meteo-harrisburg-recorded.json";
 
 /// How many hours ahead of the latest reading we look for damp spells.
 Parameter HUMIDITYHORIZONHOURS = 48;
+
+/// "demo" or "live".
+ClassMethod WeatherMode() As %String
+{
+    set m = $zconvert(..Get("weatherMode"), "L")
+    quit $select(m = "live": "live", 1: "demo")
+}
+
+/// Weather readings and issues belong to one of two worlds: "demo" or "live" (live + recorded).
+ClassMethod WeatherWorld(source As %String) As %String
+{
+    quit $select(source = "demo": "demo", 1: "live")
+}
 
 /// Returns the configured value for key, or the class parameter default.
 ClassMethod Get(key As %String) As %String

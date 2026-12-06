@@ -12,6 +12,13 @@ Method OnBeforeAllTests() As %Status
     quit $$$OK
 }
 
+/// every test starts from an empty test location
+Method OnBeforeOneTest(testname As %String) As %Status
+{
+    do ..Cleanup()
+    quit $$$OK
+}
+
 Method OnAfterAllTests() As %Status
 {
     do ..Cleanup()
@@ -87,6 +94,41 @@ Method TestRejectsBadPayloads()
     do $$$AssertTrue(..Raises(a, "StorePayload", ..Payload(), ..#LOC, "live", "yesterday", 13), "bad fetchedAt")
     // control: the same call with good arguments does not raise
     do $$$AssertNotTrue(..Raises(a, "StorePayload", ..Payload(), ..#LOC, "recorded", "2030-01-01T00:00", 13), "good payload accepted")
+}
+
+/// Demo replay and live weather are two separate worlds: readings are kept apart, a demo issue
+/// carries the demo clock in issueData, and switching worlds closes the other world's open issues.
+Method TestDemoAndLiveWorlds()
+{
+    set a = "CrunchCo.Humidity.Analyzer"
+    do $classmethod(a, "StorePayload", ..Payload(), ..#LOC, "demo", "2030-01-01T00:00", 13)
+    do $classmethod(a, "StorePayload", ..Payload(), ..#LOC, "live", "2030-01-01T00:00", 13)
+    set loc = ..#LOC
+    &sql(SELECT COUNT(*) INTO :n FROM CrunchCo_Data.HumidityReading WHERE locationId = :loc AND source IN ('demo', 'live'))
+    do $$$AssertEquals(n, 20, "same hours from two sources are stored side by side")
+    set spells = [].%FromJSON($classmethod(a, "FindSpells", ..#LOC, "2030-01-01 00:00:00", 65, 80, 3, "demo"))
+    do $$$AssertEquals(spells.%Size(), 1, "demo spells")
+    do:spells.%Size() $$$AssertEquals(spells.%Get(0).hours, 4, "a spell is not doubled by the other source")
+    set spells = [].%FromJSON($classmethod(a, "FindSpells", ..#LOC, "2030-01-01 00:00:00", 65, 80, 3, ""))
+    do $$$AssertEquals(spells.%Size(), 1, "duplicate hours do not stretch the 2-hour spell past the 3-hour rule")
+    do:spells.%Size() $$$AssertEquals(spells.%Get(0).hours, 4, "duplicate hours are counted once even without a source filter")
+
+    set spells = $classmethod(a, "FindSpells", ..#LOC, "2030-01-01 00:00:00", 65, 80, 3, "demo")
+    set r = ##class(CrunchCo.Humidity.Issues).Sync(..#LOC, spells, "2030-01-01 00:00:00", "demo")
+    do $$$AssertEquals(r.created, 1, "demo issue created")
+    set issue = ##class(SC.Data.Issue).uidIndexOpen("HUM-"_..#LOC_"-DEMO-20300101040000")
+    do $$$AssertTrue($isobject(issue), "demo issue has a DEMO uid")
+    quit:'$isobject(issue)
+    do $$$AssertEquals({}.%FromJSON(issue.issueData).raisedAt, "2030-01-01 00:00:00", "raisedAt is the demo clock")
+    do $$$AssertTrue(issue.description [ "[Demo replay]", "description says it is a demo replay")
+    // a live sync with the same spell does not reuse the demo issue
+    set live = $classmethod(a, "FindSpells", ..#LOC, "2030-01-01 00:00:00", 65, 80, 3, "live")
+    set r = ##class(CrunchCo.Humidity.Issues).Sync(..#LOC, live, "2030-01-01 00:00:00", "live")
+    do $$$AssertEquals(r.created, 1, "live world gets its own issue")
+    do $$$AssertEquals(r.closed, 1, "the demo issue is closed by the switch to live")
+    set issue = ##class(SC.Data.Issue).uidIndexOpen("HUM-"_..#LOC_"-DEMO-20300101040000")
+    do $$$AssertEquals(issue.status, "closed", "demo issue closed")
+    do $$$AssertEquals(issue.resolutionNote, "Weather mode switched to live", "resolution note")
 }
 
 ClassMethod Raises(cls, method, args...) As %Boolean
