@@ -13,7 +13,7 @@ InterSystems Supply Chain Orchestrator (SCO) and covers all four contest tasks:
 | + | Community idea [DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772) | Production error stats: errors grouped by item and error type, as a cube, an SCO KPI and a dashboard panel | `src/CrunchCo/BI/IntegrationCube.cls` |
 
 ```bash
-git clone <this repo> warehouse-monday && cd warehouse-monday
+git clone https://gitlab.com/swiftbotlab/crunchco-warehouse-monday.git warehouse-monday && cd warehouse-monday
 docker compose up -d --build        # about 3 minutes: builds SCO + loads data + cubes + KPIs + issues
 open http://localhost:52773/crunchco/index.html      # sign in: superuser / SYS (local demo only)
 ```
