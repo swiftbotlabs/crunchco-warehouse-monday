@@ -288,6 +288,28 @@ if opt("--tests-log"):
     CLAIMS.append(("assertion count", "%s assertions, exit code 0" % t.group(1)))
 CLAIMS.append(("smoke count, Tests", "(%d checks; the write-back checks" % smoke_checks))
 
+# measured numbers that the running app can't re-derive come from committed records, which must be clean
+rec = open(os.path.join(HERE, "install-time.txt"), encoding="utf-8").read()
+f = dict(re.findall(r"^(date|commit|machine|image cache|dataset): (.*)$", rec, re.M))
+m_ = re.search(r"^PULL (\d+) s\nBUILD\+START rc=0 (\d+) s\nHEALTH 200 (\d+) s\nTOTAL (\d+) s \((\d+) min (\d+) s\)$", rec, re.M)
+mach = re.match(r"(\S+), (\d+) vCPU \(.*\), (\d+) GB RAM; podman version ([\d.]+);", f.get("machine", ""))
+ds = re.match(r"already in data/dataset \((\d+) files", f.get("dataset", ""))
+if not (m_ and mach and ds and f.get("image cache", "").startswith("empty")):
+    raise SystemExit("FAIL: tests/install-time.txt is not a clean empty-store record")
+pull, build, health, total, mins, secs = (int(x) for x in m_.groups())
+if pull + build + health != total or mins * 60 + secs != total:
+    raise SystemExit("FAIL: tests/install-time.txt does not add up")
+CLAIMS += [
+    ("install time, command", "# %d min %d s on a clean machine (measured, below)" % (mins, secs)),
+    ("install time", "the whole install took **%d min %d s** from the command to a healthy dashboard: %d s to pull the SCO image, "
+                     "%d s to build and start, %d s until the health check answered (measured %s with" % (mins, secs, pull, build, health, f["date"])),
+    ("install machine", "on an %s VM with %s vCPU and %s GB RAM, podman %s; the %s dataset files were already in" % (mach.group(1), mach.group(2), mach.group(3), mach.group(4), ds.group(1))),
+]
+e2e = re.search(r"^E2E PASSED: (\d+) checks$", open(os.path.join(HERE, "e2e", "recorded-run.txt"), encoding="utf-8").read(), re.M)
+if not e2e:
+    raise SystemExit("FAIL: tests/e2e/recorded-run.txt has no E2E PASSED line")
+CLAIMS.append(("e2e count", "(%s checks, [recorded run](tests/e2e/recorded-run.txt))" % e2e.group(1)))
+
 # constants: numbers in the checked region that are not data. Each says what it is.
 CONSTANTS = [
     (r"^\| \d \| (Supplier on-time KPI|Next-expiring lot API|Humidity alerts|Warehouse dashboard)", "task numbers of the contest"),

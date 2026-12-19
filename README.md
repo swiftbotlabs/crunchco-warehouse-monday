@@ -14,7 +14,7 @@ InterSystems Supply Chain Orchestrator (SCO) and covers all four contest tasks:
 
 ```bash
 git clone https://gitlab.com/swiftbotlab/crunchco-warehouse-monday.git warehouse-monday && cd warehouse-monday
-docker compose up -d --build        # about 3 minutes: builds SCO + loads data + cubes + KPIs + issues
+docker compose up -d --build        # 4 min 31 s on a clean machine (measured, below): SCO + data + cubes + KPIs + issues
 open http://localhost:52773/crunchco/index.html      # sign in: superuser / SYS (local demo only)
 ```
 
@@ -78,6 +78,12 @@ The unit tests pin this case and the others ([details](#7-what-waiting-costs)).
 **How do I run it?** One command, `docker compose up -d --build`, then open http://localhost:52773/crunchco/index.html
 (superuser / SYS). The build installs everything (dataset, cubes, KPIs, issues, production, dashboards);
 `scripts/smoke.sh` then checks 26 things over HTTP, including both KPI counts and a cost on every entry.
+On a clean machine with nothing cached, the whole install took **4 min 31 s** from the command to a healthy dashboard:
+79 s to pull the SCO image, 188 s to build and start, 4 s until the health check answered (measured 2026-12-19 with
+`scripts/measure_install.sh --empty-store` on an x86_64 VM with 12 vCPU and 23 GB RAM, podman 5.7.0; the 17 dataset
+files were already in `data/dataset`, so the build checked their SHA-256 instead of downloading them; record in
+`tests/install-time.txt`). `tests/e2e/run.sh` then clicks both write-back buttons in a real browser and checks the
+result through SCO's own data API (36 checks, [recorded run](tests/e2e/recorded-run.txt)).
 
 ## Sam's Monday morning (the demo script)
 
@@ -451,6 +457,11 @@ scripts/smoke.sh
 # every number in the README's data sections (top to "Run it"), re-derived from the running container through the
 # dashboard API, SCO's KPI API and plain SQL; a planted wrong number must make it fail (exit 1)
 python3 tests/readme_numbers.py http://127.0.0.1:52773 && ! python3 tests/readme_numbers.py http://127.0.0.1:52773 --plant
+# browser end-to-end test of the write-back path (Playwright): clicks "Done: close the SCO issue" and "Draft PO",
+# checks SCO through its own data API and the audit log, then puts SCO back as it was
+tests/e2e/run.sh http://127.0.0.1:52773
+# clean install time (podman, nothing cached; DIR must not exist yet)
+scripts/measure_install.sh --empty-store DIR
 # screenshots (Playwright): python tests/screenshots.py http://127.0.0.1:52773 docs/screenshots
 ```
 
@@ -476,6 +487,12 @@ python3 tests/readme_numbers.py http://127.0.0.1:52773 && ! python3 tests/readme
   note, the draft quantity and supplier choice (control: without the better supplier's history, the other one is chosen),
   the draft PO and line in `SC_Data`, and a repeat that answers `alreadyDrafted`. `CrunchCo.Tests.Humidity` also checks
   that a spell closed by a person stays closed on the next refresh.
+- `tests/e2e/writeback_e2e.py` drives the dashboard in a real browser: it signs in, clicks both write-back buttons,
+  checks the confirm panels and the messages, then reads SCO's own data API: the issue is closed with Sam's note and
+  user name, and the purchase order and its line are a Draft. The audit log must have both writes, and a repeat must
+  change nothing. Then it deletes the draft and reopens the issue, which must read back field by field as before.
+  Controls: a close that answers "closed" without calling SCO fails the test, and so does one that also fakes a
+  perfect reply. Recorded run: `tests/e2e/recorded-run.txt`.
 
 ## Bonus table
 

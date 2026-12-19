@@ -1,0 +1,10 @@
+date: 2026-12-19
+commit: 0381757
+machine: x86_64, 12 vCPU (AMD EPYC 7K62 48-Core Processor), 23 GB RAM; podman version 5.7.0; podman-compose version 1.6.0
+image cache: empty (new image store)
+dataset: already in data/dataset (17 files, SHA-256 checked, download skipped)
+START 2026-12-19T09:59:55Z
+PULL 79 s
+BUILD+START rc=0 188 s
+HEALTH 200 4 s
+TOTAL 271 s (4 min 31 s)
