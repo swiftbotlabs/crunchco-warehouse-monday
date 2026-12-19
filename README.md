@@ -18,6 +18,8 @@ docker compose up -d --build        # about 3 minutes: builds SCO + loads data +
 open http://localhost:52773/crunchco/index.html      # sign in: superuser / SYS (local demo only)
 ```
 
+**Demo video:** <!--VIDEO_TLDR-->Sam's Monday morning, 3:25 (link added on publishing)<!--/VIDEO_TLDR-->
+
 ![Warehouse Monday, first screen](docs/screenshots/dashboard-first-screen.png)
 
 ---
@@ -224,6 +226,11 @@ With Podman: `podman-compose up -d --build` works the same way.
 
 The app is an IPM module (`module.xml`). In the `SC` namespace of an SCO instance with IPM installed:
 
+<!--IPM_INSTALL-->
+<!--/IPM_INSTALL-->
+
+From a clone:
+
 ```objectscript
 zpm "load /path/to/warehouse-monday -v"
 ```
@@ -269,19 +276,22 @@ scripts/smoke.sh
 
 ## Bonus table
 
-| Bonus | Points | Claimed | Evidence |
-|-------|--------|---------|----------|
-| Build your own dataset | 3 | Yes | Our weather datasets for the warehouse, used as input to the humidity alerts: [`data/weather/`](data/weather/README.md) (a week of real hourly history re-dated to the contest week, and a recorded live forecast), loaded into `CrunchCo_Data.HumidityReading` and cube `CrunchCoHumidity` |
-| Business Intelligence visualization (external BI tool, such as Power BI or Tableau) | 3 | No | We built the reports in IRIS BI inside SCO and in our own dashboard, not in an external BI tool |
-| Embedded Python | 3 | Yes | `CrunchCo.Humidity.Analyzer` (Open-Meteo parsing, dock RH, damp spells), `CrunchCo.Setup.Loader` (dataset loader), `CrunchCo.BI.Util.ErrorSignature` |
-| Docker container | 2 | Yes | `Dockerfile`, `docker-compose.yml`; launch and warehouse-task commands in [Run it](#run-it) |
-| IPM package | 2 | Yes | `module.xml`; install command and how to check it in [IPM](#ipm-into-an-existing-sco-instance) |
-| Community Idea | 4 | Yes | [DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772), production error stats: see [section 5](#5-community-idea-production-error-stats-dpi-i-772) |
-| SCO bug report | up to 3 | Yes | 3 reproducible bugs, see [Bugs found in SCO](#bugs-found-in-sco) |
-| Online demo | 2 | No | |
-| Video (5 min or less) | 3 | Pending | |
-| Survey | 1 | Pending | |
-| Developer Community article | 2 + 1 | Pending | |
+Bonus claims for the contest, in the organisers' template (Bonus Title | Proof | Added).
+
+| Bonus Title | Proof | Added |
+|-------------|-------|-------|
+| Build your own dataset (3) | New table `CrunchCo_Data.HumidityReading` and cube `CrunchCoHumidity`, loaded from our own weather datasets for the warehouse ([`data/weather/`](data/weather/README.md): a week of real hourly Open-Meteo history re-dated to the contest week, and a recorded live forecast). They are the input to the humidity alerts and the dock humidity KPI | + |
+| Embedded Python (3) | `CrunchCo.Humidity.Analyzer` (Open-Meteo parsing, dock RH from the dew point, damp spells), `CrunchCo.Setup.Loader` (dataset loader), `CrunchCo.BI.Util.ErrorSignature` (error grouping) | + |
+| Docker container usage (2) | `Dockerfile` and `docker-compose.yml` on the SCO Community image 2026.1-1.7.3; launch and warehouse-task commands in [Run it](#run-it) | + |
+| IPM package deployment (2) | `module.xml`; install command and how to check it in [IPM](#ipm-into-an-existing-sco-instance) | + |
+| Implement an InterSystems Community Idea (4) | [DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772), production error stats: see [section 5](#5-community-idea-production-error-stats-dpi-i-772) | + |
+| Find a bug in SCO (up to 3) | <!--BUGS-->3 reproducible bugs, see [Bugs found in SCO](#bugs-found-in-sco)<!--/BUGS--> | <!--BUGS_ADDED-->pending<!--/BUGS_ADDED--> |
+| Video, 5 min or less (3) | <!--VIDEO-->Sam's Monday morning, 3:25 (link added on publishing)<!--/VIDEO--> | <!--VIDEO_ADDED-->pending<!--/VIDEO_ADDED--> |
+| First article on Developer Community (2) | <!--ARTICLE-->link added on publishing<!--/ARTICLE--> | <!--ARTICLE_ADDED-->pending<!--/ARTICLE_ADDED--> |
+| Online demo (2) | <!--DEMO-->not yet<!--/DEMO--> | <!--DEMO_ADDED-->-<!--/DEMO_ADDED--> |
+| Complete the survey (1) | <!--SURVEY-->not yet<!--/SURVEY--> | <!--SURVEY_ADDED-->-<!--/SURVEY_ADDED--> |
+| Business Intelligence visualization (3) | Not claimed: the reports are in IRIS BI inside SCO and in our own dashboard, not in Power BI or Tableau | - |
+| Second article on Developer Community (1) | Not claimed | - |
 
 ## Bugs found in SCO
 
@@ -310,6 +320,7 @@ web/                    the dashboard (HTML, CSS, JS)
 
 ## Credits and licenses
 
+- Author: Swift Bot Labs (solo entry), Developer Community profile https://community.intersystems.com/user/swiftbot-labs
 - Code: MIT, see `LICENSE`.
 - Dataset in `data/dataset`: the contest dataset by InterSystems (MIT, see `data/dataset/LICENSE-dataset`).
 - Weather data: [Open-Meteo.com](https://open-meteo.com/), CC BY 4.0 (forecast API and Historical Weather API, which is
