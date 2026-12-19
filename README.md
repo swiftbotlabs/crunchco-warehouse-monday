@@ -302,7 +302,7 @@ Bonus claims for the contest, in the organisers' template (Bonus Title | Proof |
 | Online demo (2) | <!--DEMO-->not yet<!--/DEMO--> | <!--DEMO_ADDED-->-<!--/DEMO_ADDED--> |
 | Complete the survey (1) | <!--SURVEY-->Completed on Dec 19, 2026 ([confirmation](docs/survey-submitted.png))<!--/SURVEY--> | <!--SURVEY_ADDED-->+<!--/SURVEY_ADDED--> |
 | Business Intelligence visualization (3) | Not claimed: the reports are in IRIS BI inside SCO and in our own dashboard, not in Power BI or Tableau | - |
-| Second article on Developer Community (1) | Not claimed | - |
+| Second article on Developer Community (1) | Spanish translation of the first article: [Cinco cosas que aprendí construyendo sobre las API de KPI e Issues de Supply Chain Orchestrator](https://es.community.intersystems.com/post/cinco-cosas-que-aprend%C3%AD-construyendo-sobre-las-api-de-kpi-e-issues-de-supply-chain) | + |
 
 ## Bugs we hit in SCO
 
