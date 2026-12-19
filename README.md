@@ -390,7 +390,8 @@ docker compose logs -f crunchco         # wait for the IRIS startup to finish (t
 
 - Dashboard: http://localhost:52773/crunchco/index.html (superuser / SYS)
 - SCO Management Portal: http://localhost:52773/csp/sys/%25CSP.Portal.Home.zen?$NAMESPACE=SC
-- Ports are bound to `127.0.0.1` and the container is limited to 1.5 GB RAM.
+- Ports are bound to `127.0.0.1` and the container is limited to 1.5 GB RAM. If 52773 or 1972 is already taken (another
+  IRIS, say): `WEB_PORT=8890 SUPERSERVER_PORT=8891 docker compose up -d --build`, then use port 8890 in the URLs.
 
 Try a warehouse task from the command line:
 

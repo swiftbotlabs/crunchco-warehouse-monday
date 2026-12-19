@@ -6,9 +6,9 @@ services:
     hostname: crunchco
     command: --check-caps false
     ports:
-      # local demo: bound to this machine only
-      - "127.0.0.1:52773:52773"
-      - "127.0.0.1:1972:1972"
+      # local demo: bound to this machine only; set WEB_PORT / SUPERSERVER_PORT if 52773 or 1972 is taken
+      - "127.0.0.1:${WEB_PORT:-52773}:52773"
+      - "127.0.0.1:${SUPERSERVER_PORT:-1972}:1972"
     mem_limit: 1500m
     memswap_limit: 2500m
     restart: unless-stopped
