@@ -18,7 +18,7 @@ docker compose up -d --build        # about 3 minutes: builds SCO + loads data +
 open http://localhost:52773/crunchco/index.html      # sign in: superuser / SYS (local demo only)
 ```
 
-**Demo video:** <!--VIDEO_TLDR-->Sam's Monday morning, 3:25 (link added on publishing)<!--/VIDEO_TLDR-->
+**Demo video:** <!--VIDEO_TLDR-->[Sam's Monday morning, 3:30](https://youtu.be/9ypXEJBi3xI)<!--/VIDEO_TLDR-->
 
 ![Warehouse Monday, first screen](docs/screenshots/dashboard-first-screen.png)
 
@@ -291,7 +291,7 @@ Bonus claims for the contest, in the organisers' template (Bonus Title | Proof |
 | IPM package deployment (2) | `module.xml`; install command and how to check it in [IPM](#ipm-into-an-existing-sco-instance) | + |
 | Implement an InterSystems Community Idea (4) | [DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772), production error stats: see [section 5](#5-community-idea-production-error-stats-dpi-i-772) | + |
 | Find a bug in SCO (up to 3) | <!--BUGS-->3 reproducible bugs, see [Bugs found in SCO](#bugs-found-in-sco)<!--/BUGS--> | <!--BUGS_ADDED-->pending<!--/BUGS_ADDED--> |
-| Video, 5 min or less (3) | <!--VIDEO-->Sam's Monday morning, 3:25 (link added on publishing)<!--/VIDEO--> | <!--VIDEO_ADDED-->pending<!--/VIDEO_ADDED--> |
+| Video, 5 min or less (3) | <!--VIDEO-->[Sam's Monday morning, 3:30](https://youtu.be/9ypXEJBi3xI)<!--/VIDEO--> | <!--VIDEO_ADDED-->Dec 19<!--/VIDEO_ADDED--> |
 | First article on Developer Community (2) | <!--ARTICLE-->link added on publishing<!--/ARTICLE--> | <!--ARTICLE_ADDED-->pending<!--/ARTICLE_ADDED--> |
 | Online demo (2) | <!--DEMO-->not yet<!--/DEMO--> | <!--DEMO_ADDED-->-<!--/DEMO_ADDED--> |
 | Complete the survey (1) | <!--SURVEY-->not yet<!--/SURVEY--> | <!--SURVEY_ADDED-->-<!--/SURVEY_ADDED--> |
