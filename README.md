@@ -196,6 +196,11 @@ To see it with real errors: `do ##class(CrunchCo.Setup.Demo).WeatherFeedOutage(1
 `weather-feed-outage.invalid` (a reserved name that never resolves), then "Use live weather" makes the production call
 it and log genuine socket errors and fallbacks. `WeatherFeedOutage(0)` restores it.
 
+**The decision it changes for Sam.** Without it, a quiet humidity panel means either "dry docks" or "no fresh
+forecast", and Sam cannot tell which. With it, "Weather feed failing" goes to the top of "Do this first" with the error
+type and count, so he knows the damp-spell list is running on the last good forecast and walks the docks with a
+hygrometer before releasing chocolate lots, instead of trusting an alert list that cannot fire.
+
 ## Run it
 
 ### Docker (recommended)
@@ -251,8 +256,9 @@ first: `zn "%SYS"  zpm "enable -map -namespaces SC"`.)
 
 0. web apps `/crunchco` (static page) and `/crunchco/api` (REST, password login); TLS config for Open-Meteo; enables
    Analytics on `/csp/sc` (it ships disabled, so IRIS BI returns 403)
-1. loads the contest dataset into `SC_Data` (31k rows, about 1 s; the CSV headers don't match the SCO column names,
-   so the loader maps them explicitly)
+1. downloads the contest dataset from the organisers' [setup repository](data/dataset/README.md) (pinned commit, each
+   file checked against `SHA256SUMS`) and loads it into `SC_Data` (31k rows, about 1 s; the CSV headers don't match
+   the SCO column names, so the loader maps them explicitly)
 2. settings; 3. weather in the current mode (demo by default); 4. builds the 6 cubes and SCO's own cubes; 5. creates
    or updates the 7 KPIs through SCO's KPI API and reads each value back; 6. generates the KPI issues; 7. adds the
    humidity items to the SCO production; 8. imports the IRIS BI pivots and dashboard
@@ -290,18 +296,20 @@ Bonus claims for the contest, in the organisers' template (Bonus Title | Proof |
 | Docker container usage (2) | `Dockerfile` and `docker-compose.yml` on the SCO Community image 2026.1-1.7.3; launch and warehouse-task commands in [Run it](#run-it) | + |
 | IPM package deployment (2) | `module.xml`; install command and how to check it in [IPM](#ipm-into-an-existing-sco-instance) | + |
 | Implement an InterSystems Community Idea (4) | [DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772), production error stats: see [section 5](#5-community-idea-production-error-stats-dpi-i-772) | + |
-| Find a bug in SCO (up to 3) | <!--BUGS-->3 reproducible bugs, see [Bugs found in SCO](#bugs-found-in-sco)<!--/BUGS--> | <!--BUGS_ADDED-->pending<!--/BUGS_ADDED--> |
-| Video, 5 min or less (3) | <!--VIDEO-->[Sam's Monday morning, 3:30](https://youtu.be/9ypXEJBi3xI)<!--/VIDEO--> | <!--VIDEO_ADDED-->Dec 19<!--/VIDEO_ADDED--> |
-| First article on Developer Community (2) | <!--ARTICLE-->link added on publishing<!--/ARTICLE--> | <!--ARTICLE_ADDED-->pending<!--/ARTICLE_ADDED--> |
+| Find a bug in SCO (up to 3) | <!--BUGS-->Not claimed yet: the 3 bugs we hit were already reported by others (see [Bugs we hit in SCO](#bugs-we-hit-in-sco))<!--/BUGS--> | <!--BUGS_ADDED-->-<!--/BUGS_ADDED--> |
+| Video, 5 min or less (3) | <!--VIDEO-->[Sam's Monday morning, 3:30](https://youtu.be/9ypXEJBi3xI)<!--/VIDEO--> | <!--VIDEO_ADDED-->+<!--/VIDEO_ADDED--> |
+| First article on Developer Community (2) | <!--ARTICLE-->[Five things I learned building on Supply Chain Orchestrator's KPI and Issue APIs](https://community.intersystems.com/post/five-things-i-learned-building-supply-chain-orchestrators-kpi-and-issue-apis)<!--/ARTICLE--> | <!--ARTICLE_ADDED-->+<!--/ARTICLE_ADDED--> |
 | Online demo (2) | <!--DEMO-->not yet<!--/DEMO--> | <!--DEMO_ADDED-->-<!--/DEMO_ADDED--> |
 | Complete the survey (1) | <!--SURVEY-->not yet<!--/SURVEY--> | <!--SURVEY_ADDED-->-<!--/SURVEY_ADDED--> |
 | Business Intelligence visualization (3) | Not claimed: the reports are in IRIS BI inside SCO and in our own dashboard, not in Power BI or Tableau | - |
 | Second article on Developer Community (1) | Not claimed | - |
 
-## Bugs found in SCO
+## Bugs we hit in SCO
 
 Each was reproduced on `supplychainorchestrator-community:2026.1-1.7.3`. Steps to reproduce, observed and expected
-results are in [docs/SCO-BUGS.md](docs/SCO-BUGS.md).
+results are in [docs/SCO-BUGS.md](docs/SCO-BUGS.md). All three had already been reported in
+[sco-bug-reports](https://github.com/intersystems-community/sco-bug-reports/issues) by other participants, so we do not
+claim them for the bonus; the workarounds are built into the installer.
 
 1. **An issue KPI with a description over 128 characters silently creates 0 issues.** KPI descriptions may be 512
    characters, `SC.Data.Issue.description` is 128, every issue save fails, and `POST /kpiissues` still answers 200 with
@@ -319,7 +327,7 @@ src/CrunchCo/Humidity   production items, Embedded Python analyzer, issue sync, 
 src/CrunchCo/Setup      installer, dataset loader, demo helpers
 src/CrunchCo/Tests      %UnitTest classes and runner
 kpi/                    SCO KPI definitions (JSON, as sent to the KPI API)
-data/                   contest dataset (MIT, InterSystems) and our weather datasets
+data/                   contest dataset checksums + fetch notes, and our weather datasets
 web/                    the dashboard (HTML, CSS, JS)
 ```
 
@@ -327,7 +335,7 @@ web/                    the dashboard (HTML, CSS, JS)
 
 - Author: Swift Bot Labs (solo entry), Developer Community profile https://community.intersystems.com/user/swiftbot-labs
 - Code: MIT, see `LICENSE`.
-- Dataset in `data/dataset`: the contest dataset by InterSystems (MIT, see `data/dataset/LICENSE-dataset`).
+- Dataset: the contest dataset by InterSystems (MIT, see `data/dataset/LICENSE-dataset`), downloaded at install time.
 - Weather data: [Open-Meteo.com](https://open-meteo.com/), CC BY 4.0 (forecast API and Historical Weather API, which is
   based on ERA5 reanalysis from the Copernicus Climate Change Service).
 - `superuser` / `SYS` are the community image's local demo credentials. Change them before exposing the container anywhere.
