@@ -1,0 +1,40 @@
+# Recorded run of tests/e2e/run.sh, 2026-12-19, against a container built from a clean clone of ff4253f
+# (127.0.0.1:8913; PW_CHANNEL=chrome: Google Chrome 158.0.8127.107, headless). Unedited output below.
+Warehouse Monday write-back e2e against http://127.0.0.1:8913 at 2026-12-19 09:57:19Z
+ok   GET /crunchco/api/monday answers 200
+ok   Do this first has a close-the-issue entry (Damp air at the docks Sat Dec 12 10:00 to Sun Dec 13 10:00 (est. 77% RH))
+ok   Do this first offers a draft PO (630 x Candy Canes (12 ct))
+ok   SCO data API: issue HUM-LOC-WARE-001-DEMO-20261212100000 is open before the test
+ok   SCO data API: purchase order CC-DRAFT-PART001-20261211 does not exist yet
+ok   browser: the dashboard loaded after sign-in
+ok   browser: signed in, 9 entries in Do this first
+ok   browser: button "Done: close the SCO issue" is there
+ok   browser: the confirm panel opened
+ok   browser: confirm panel names the issue HUM-LOC-WARE-001-DEMO-20261212100000
+ok   browser: the note is prefilled and editable
+ok   browser: POST close-issue -> 200 closed
+ok   browser: the panel shows a success message
+ok   browser: the panel says 'Closed in SCO (manual). The list updates in a moment.'
+ok   browser: the list reloaded without the closed issue's entry
+ok   browser: button "Draft PO: 630 × Candy Canes (12 ct)" is there
+ok   browser: the confirm panel opened
+ok   browser: confirm panel names CC-DRAFT-PART001-20261211, Cocoa Ridge Chocolatiers and says draft
+ok   browser: POST draft-po -> 201 drafted CC-DRAFT-PART001-20261211
+ok   browser: the panel shows a success message
+ok   browser: the panel says Created in SCO: CC-DRAFT-PART001-20261211 (Draft).
+ok   browser: the list reloaded and shows 'Draft PO CC-DRAFT-PART001-20261211 is in SCO'
+ok   browser: no console errors
+ok   browser: no HTTP 5xx
+ok   SCO data API: issue HUM-LOC-WARE-001-DEMO-20261212100000 is closed, resolutionType manual
+ok   SCO data API: resolutionNote is Sam's note plus the user name: ', dehumidifier on. (closed by SuperUser in Warehouse Monday)'
+ok   SCO data API: purchase order CC-DRAFT-PART001-20261211 exists, status Draft
+ok   SCO data API: line CC-DRAFT-PART001-20261211-10 is 630 x PART001
+ok   audit log: one closeIssue (200, '-> closed') and one draftPurchaseOrder (201, CC-DRAFT-PART001-20261211) by superuser since the start
+ok   dashboard API: the stock entry now lists draft CC-DRAFT-PART001-20261211
+ok   repeat close-issue -> 200 alreadyClosed, note unchanged
+ok   repeat draft-po -> 200 alreadyDrafted
+ok   restore: draft PO CC-DRAFT-PART001-20261211 deleted through SCO's data API
+ok   restore: its line CC-DRAFT-PART001-20261211-10 deleted
+ok   restore: issue HUM-LOC-WARE-001-DEMO-20261212100000 reads back as before (every field but lastUpdatedTime)
+ok   restore: the dashboard offers both buttons again
+E2E PASSED: 36 checks

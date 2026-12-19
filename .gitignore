@@ -8,3 +8,8 @@ external/
 
 # contest dataset: fetched at install time from the organisers repository (see data/dataset/README.md)
 data/dataset/*.csv
+
+# e2e test: local venv, screenshots and the last run (the recorded run is tests/e2e/RECORDED-RUN.md)
+tests/e2e/.venv/
+tests/e2e/out/
+tests/e2e/last-run.txt
