@@ -183,3 +183,17 @@ select { flex: 1; }
 .wb-msg { margin: 8px 0 0; font-size: 12.5px; min-height: 1em; }
 .wb-msg.ok { color: var(--green); }
 .wb-msg.err { color: var(--red); }
+
+/* what waiting costs: one line per entry, the arithmetic behind a disclosure */
+.cost { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-top: 7px; padding: 5px 8px; border-radius: 7px; background: var(--neutral-bg); font-size: 12.5px; color: var(--ink-2); }
+.cost .ck { text-transform: uppercase; letter-spacing: .06em; font-size: 10.5px; font-weight: 600; color: var(--ink-3); }
+.cost .cv b { color: var(--ink); font-weight: 650; font-variant-numeric: tabular-nums; }
+.cost .cv.when b { color: var(--amber); }
+.cost .cv.when.today b, .cost .cv.when.overdue b { color: var(--red); }
+.cost .cv.muted { font-style: italic; }
+.cost-math { margin-top: 4px; font-size: 12px; color: var(--ink-2); }
+.cost-math summary { cursor: pointer; color: var(--blue); width: max-content; }
+.cost-math summary:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 4px; }
+.cost-math p { margin: 4px 0 2px; color: var(--ink); }
+.cost-math ul { margin: 2px 0 0; padding-left: 16px; }
+.cost-math li { margin: 2px 0; overflow-wrap: anywhere; }

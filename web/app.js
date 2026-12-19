@@ -160,9 +160,32 @@
       return '<li class="action sev' + esc(a.severity) + '"><span class="n">' + esc(a.rank) + "</span>" +
         '<div class="body"><a href="' + esc(a.link || "#") + '"><div class="area">' + esc(a.area) + '</div><div class="t">' + esc(a.title) + '</div><div class="d">' + esc(a.detail) + "</div>" +
         (a.items && a.items.length ? "<ul>" + a.items.map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("") + "</ul>" : "") + "</a>" +
-        writeBackHtml(a, i) + "</div></li>";
+        costHtml(a.cost) + writeBackHtml(a, i) + "</div></li>";
     }).join("") || '<li class="hint">Nothing urgent. Enjoy the coffee.</li>';
     window.__actions = list;
+  }
+
+  /* ---------- what waiting costs: units, money and the deadline, with the arithmetic ---------- */
+  function when(c) {
+    if (!c.deadline) return "";
+    if (c.today) return "Today";
+    var t = c.deadline.length > 10 ? " " + c.deadline.slice(11, 16) : "";
+    var d = new Date(c.deadline.slice(0, 10) + "T12:00:00");
+    var wd = d.toLocaleDateString("en-US", { weekday: "short" });
+    return (c.overdue ? "Overdue since " : "") + wd + " " + day(c.deadline) + t;
+  }
+  function costHtml(c) {
+    if (!c || c.error) return "";
+    var parts = [
+      '<span class="cv"><b>' + esc(fmt(c.units)) + "</b> " + esc(c.unitLabel) + "</span>",
+      c.usd === null ? '<span class="cv muted">' + esc(c.usdLabel) + "</span>" : '<span class="cv"><b>' + esc(money(c.usd)) + "</b> " + esc(c.usdLabel) + "</span>"
+    ];
+    if (c.deadline || c.deadlineLabel) {
+      parts.push('<span class="cv when' + (c.overdue ? " overdue" : c.today ? " today" : "") + '">' + (c.deadline ? "<b>" + esc(when(c)) + ":</b> " : "") + esc(c.deadlineLabel) + "</span>");
+    }
+    return '<div class="cost" title="' + esc((c.math || []).join("\n")) + '"><span class="ck">If it waits</span>' + parts.join("") + "</div>" +
+      '<details class="cost-math"><summary>How it adds up</summary>' + (c.ifWait ? "<p>" + esc(c.ifWait) + "</p>" : "") +
+      "<ul>" + (c.math || []).map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("") + "</ul></details>";
   }
 
   /* ---------- write-back: decisions go into SCO through SCO's own APIs ---------- */

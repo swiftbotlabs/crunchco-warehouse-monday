@@ -37,6 +37,8 @@ check 400 "$API/lots/next/bad%20id" 'j["error"]["code"]=="BAD_ITEM"' -u "$AUTH"
 check 200 "$API/monday" 'len(j["actions"])>=3 and len(j["kpis"])>=5 and all(k.get("value") is not None for k in j["kpis"])' -u "$AUTH"
 check 200 "$API/monday" 'j["humidity"]["mode"] in ("demo","live") and (j["humidity"]["mode"]!="demo" or j["humidity"]["fetchedAt"]=="2026-12-11T07:00")' -u "$AUTH"
 check 200 "$API/monday" '"groups" in j["integration"] and any(k["name"]=="IntegrationErrors" for k in j["kpis"])' -u "$AUTH"
+# what waiting costs: every "Do this first" entry has units, a money figure (or an explicit null), a deadline and its arithmetic
+check 200 "$API/monday" 'all(a.get("cost") and "error" not in a["cost"] and a["cost"]["units"]>=0 and len(a["cost"]["math"])>0 and "usd" in a["cost"] for a in j["actions"])' -u "$AUTH"
 check 400 "$API/humidity/refresh?mode=bogus" 'j["error"]["code"]=="BAD_MODE"' -u "$AUTH" -X POST
 # supplier on-time delivery, both definitions, through SCO's own KPI API
 KPI="$BASE/api/SC/scbi/v1/kpi/values"

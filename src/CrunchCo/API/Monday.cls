@@ -276,13 +276,13 @@ ClassMethod Actions(m As %DynamicObject) As %DynamicArray
             do list.%Push({"score":(65 + iss.severity), "area":"humidity", "severity":(iss.severity),
                 "title":("Check the dock zone after the damp spell of "_when),
                 "detail":("Estimated "_iss.peakDockRH_"% RH at the docks. Check cookies and candy canes stored near the doors for softness or stickiness, then close SCO issue "_iss.uid_"."),
-                "link":"#humidity",
+                "link":"#humidity", "cost":(..Cost("Humidity", m, iss, 1)),
                 "act":{"kind":"closeIssue", "issueId":(iss.uid), "label":"Dock checked: close the SCO issue", "note":"Dock zone checked after the damp spell: cookies and candy canes near the doors are fine."}})
         } else {
             do list.%Push({"score":($select(iss.severity >= 3: 100, 1: 85) + iss.urgency), "area":"humidity", "severity":(iss.severity),
                 "title":("Damp air at the docks "_when_" (est. "_iss.peakDockRH_"% RH)"),
                 "detail":("Keep dock doors shut, move cookies and candy canes ("_$fnumber(sens, ",")_" units in stock) away from the doors and run the dehumidifier. SCO issue "_iss.uid_"."),
-                "link":"#humidity",
+                "link":"#humidity", "cost":(..Cost("Humidity", m, iss, 0)),
                 "act":{"kind":"closeIssue", "issueId":(iss.uid), "label":"Done: close the SCO issue", "note":"Dock doors kept shut, cookies and candy canes moved away from the doors, dehumidifier on."}})
         }
     }
@@ -291,7 +291,7 @@ ClassMethod Actions(m As %DynamicObject) As %DynamicArray
         do list.%Push({"score":90, "area":"orders", "severity":3,
             "title":("Ship "_m.lateOrders.overdueCount_" overdue store orders ($"_$fnumber(m.lateOrders.overdueValue, ",", 0)_")"),
             "detail":("They missed the ship date we committed to (oldest: "_..D(m.lateOrders.oldestCommittedShip)_"). Pack them first, using the lot the FEFO API picks for each item."),
-            "link":"#orders"})
+            "link":"#orders", "cost":(..Cost("Orders", m))})
     }
     // 3. shippable stock below minimum, one action listing the items (worst first)
     set short = [], worst = 2
@@ -322,7 +322,7 @@ ClassMethod Actions(m As %DynamicObject) As %DynamicArray
         do list.%Push({"score":(80 + $select(worst < 0.25: 5, 1: 0)), "area":"stock", "severity":2,
             "title":(n_" item"_$select(n > 1: "s", 1: "")_" below minimum stock, worst: "_worstName),
             "detail":($select(anyOverdue: "Inbound trucks are past their ETA: check receiving first, then chase the carriers.", 1: "Expedite the inbound shipments.")),
-            "items":(items), "drafts":(drafts), "link":"#stock"})
+            "items":(items), "drafts":(drafts), "link":"#stock", "cost":(..Cost("Stock", m))})
     }
     // 4. supplier calls (see SupplierActions)
     set it = ..SupplierActions(m).%GetIterator()
@@ -332,7 +332,7 @@ ClassMethod Actions(m As %DynamicObject) As %DynamicArray
         do list.%Push({"score":60, "area":"expiry", "severity":2,
             "title":("Pull "_$fnumber(m.inventory.totals.expired, ",")_" expired units ("_m.inventory.totals.expiredLots_" lots) off the shelves"),
             "detail":("Quarantine them so nobody packs them by mistake ($"_$fnumber(m.inventory.totals.expiredValue, ",", 0)_" written off)."),
-            "link":"#stock"})
+            "link":"#stock", "cost":(..Cost("Expired", m))})
     }
     // 6. stock that can no longer ship
     if m.inventory.totals.tooSoon > 0 {
@@ -341,7 +341,7 @@ ClassMethod Actions(m As %DynamicObject) As %DynamicArray
         do list.%Push({"score":50, "area":"expiry", "severity":1,
             "title":($fnumber(m.inventory.totals.tooSoon, ",")_" units ($"_$fnumber(m.inventory.totals.tooSoonValue, ",", 0)_") expire before "_..D(m.shipCutoff)_" and can't ship"),
             "detail":("Biggest: "_top_" ("_$fnumber(topQ, ",")_"). Sell through local outlets, mark down or donate this week; don't put them in store baskets."),
-            "link":"#stock"})
+            "link":"#stock", "cost":(..Cost("TooSoon", m))})
     }
     // 7. store deliveries on the road that will be late
     set inTransit = 0, it = m.lateOrders.byStatus.%GetIterator()
@@ -350,7 +350,7 @@ ClassMethod Actions(m As %DynamicObject) As %DynamicArray
         do list.%Push({"score":40, "area":"orders", "severity":1,
             "title":("Warn stores about "_inTransit_" deliveries that will arrive late"),
             "detail":"Their shipments are on the road with an ETA after the date we committed to.",
-            "link":"#orders"})
+            "link":"#orders", "cost":(..Cost("InTransit", m))})
     }
     // production errors (the weather feed and SCO's own items), last 24 h of real time
     set ig = m.integration
@@ -360,7 +360,7 @@ ClassMethod Actions(m As %DynamicObject) As %DynamicArray
         do list.%Push({"score":(75 + feed), "area":"integration", "severity":($select(feed: 3, 1: 2)),
             "title":($select(feed: "Weather feed failing: ", 1: "Production errors: ")_ig.errors_" error"_$select(ig.errors > 1: "s", 1: "")_" in the last "_ig.windowHours_" h"),
             "detail":("Most frequent: "_top.item_" ("_top.count_"x) "_$extract(top.signature, 1, 90)_$select(feed: ". Humidity alerts use the last good forecast until it is fixed; ask IT to check the connection.", 1: ". Ask IT to look at the production's event log.")),
-            "link":"#integration"})
+            "link":"#integration", "cost":(..Cost("Integration", m))})
     }
     // sort by score (descending) and number them
     set sorted = [], n = list.%Size()
@@ -384,14 +384,15 @@ ClassMethod SupplierActions(m As %DynamicObject) As %DynamicArray
     kill order
     set it = m.suppliers.%GetIterator()
     while it.%GetNext(, .s) { set:(s.keptPct1'="")&&(s.keptPct1<warn) order(+s.keptPct1, s.supplier) = s }
-    set promiseOnly = [], lo = "", hi = "", needLo = "", needHi = ""
+    set promiseOnly = [], groupNames = [], lo = "", hi = "", needLo = "", needHi = ""
     set p = "" for { set p = $order(order(p)) quit:p=""  set nm = "" for { set nm = $order(order(p, nm), 1, s) quit:nm=""
         if (s.needPct1 '= "") && (s.needPct1 < needWarn) {
             do list.%Push({"score":(75 + $normalize((warn - s.keptPct1) / 10, 2)), "area":"suppliers", "severity":3, "supplier":(s.supplier),
                 "title":("Call "_s.supplier_": kept "_s.keptPct1_"% of its delivery promises, and only "_s.needPct1_"% came by the date we needed"),
                 "detail":($fnumber(s.kept, ",")_" of "_$fnumber(s.delivered, ",")_" deliveries by the date they committed, "_$fnumber(s.needMet, ",")_" by our PO date. "_s.willMissPromise_" shipment"_$select(s.willMissPromise = 1: "", 1: "s")_" on the road will miss the new promise. Ask for dates they can keep, expedite what is late and line up a second source for January."),
-                "link":"#suppliers"})
+                "link":"#suppliers", "cost":(..Cost("Suppliers", m, [(s.supplier)]))})
         } else {
+            do groupNames.%Push(s.supplier)
             do promiseOnly.%Push(s.supplier_": kept "_s.keptPct1_"% of promises ("_$fnumber(s.kept, ",")_"/"_$fnumber(s.delivered, ",")_"), met our need "_s.needPct1_"%"_$select(s.willMissPromise: ", "_s.willMissPromise_" on the road will miss", 1: ""))
             set:(lo="")||(s.keptPct1<lo) lo = s.keptPct1  set:(hi="")||(s.keptPct1>hi) hi = s.keptPct1
             set:(needLo="")||(s.needPct1<needLo) needLo = s.needPct1  set:(needHi="")||(s.needPct1>needHi) needHi = s.needPct1
@@ -402,9 +403,21 @@ ClassMethod SupplierActions(m As %DynamicObject) As %DynamicArray
         do list.%Push({"score":68, "area":"suppliers", "severity":2,
             "title":("Ask "_n_" supplier"_$select(n > 1: "s", 1: "")_" for delivery dates they can keep (kept "_$select(lo = hi: lo, 1: lo_"-"_hi)_"% of promises)"),
             "detail":("Most of the promises they missed were earlier than the date we asked for, so "_$select(needLo = needHi: needLo, 1: needLo_"-"_needHi)_"% still came by the date we needed. Until their promises improve, plan dock slots on the date we asked for, not the date they promised."),
-            "items":(promiseOnly), "link":"#suppliers"})
+            "items":(promiseOnly), "link":"#suppliers", "cost":(..Cost("Suppliers", m, groupNames))})
     }
     quit list
+}
+
+/// What waiting costs for one entry (CrunchCo.API.Cost), or {"error": ...} if it can't be computed, so a
+/// cost problem never takes the dashboard down (the smoke test and unit tests fail on an error instead).
+ClassMethod Cost(kind As %String, args...) As %DynamicObject
+{
+    try {
+        set c = $classmethod("CrunchCo.API.Cost", kind, args...)
+    } catch ex {
+        set c = {"error":("cost not available: "_$extract(ex.DisplayString(), 1, 120))}
+    }
+    quit c
 }
 
 /// Rows with a value other than 0.

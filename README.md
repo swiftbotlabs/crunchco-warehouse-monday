@@ -9,7 +9,7 @@ InterSystems Supply Chain Orchestrator (SCO) and covers all four contest tasks:
 | 1 | Supplier on-time KPI | Two SCO Business KPIs, each by supplier, carrier and week: **kept its promise** `SupplierOnTimeDelivery` (by the supplier's committed date: **59.6%**, 994 of 1,667) and **met our need** `SupplierNeedDateMet` (by the PO requested date: **82.8%**, 1,381 of 1,667), plus issue KPI `InboundShipmentsLate` | `src/CrunchCo/BI`, `kpi/` |
 | 2 | Next-expiring lot API | `GET /crunchco/api/lots/next/{item}`: the in-stock lot that expires next, skipping expired lots and lots that expire within 3 weeks; clear 400/404 errors; unit tests | `src/CrunchCo/API/Lots.cls` |
 | 3 | Humidity alerts | Open-Meteo weather ingested by an SCO Data Integration production (service, process, HTTP operation); damp spells become SCO Issues. **Demo mode** (default) replays real weather lined up with the data's date; **live mode** uses today's forecast | `src/CrunchCo/Humidity` |
-| 4 | Warehouse dashboard | 7 cubes, 8 SCO KPIs, a one-screen web dashboard with a ranked "Do this first" list whose buttons write Sam's decisions back into SCO (close the SCO issue with a note, draft a purchase order for a short part), plus the same data as an IRIS BI dashboard | `web/`, `src/CrunchCo/BI/Dashboard.cls`, `src/CrunchCo/API/Actions.cls` |
+| 4 | Warehouse dashboard | 7 cubes, 8 SCO KPIs, a one-screen web dashboard with a ranked "Do this first" list where every entry says **what waiting costs** (units, dollars from the dataset's own price fields, and the deadline, with the arithmetic one click away) and whose buttons write Sam's decisions back into SCO (close the SCO issue with a note, draft a purchase order for a short part), plus the same data as an IRIS BI dashboard | `web/`, `src/CrunchCo/API/Cost.cls`, `src/CrunchCo/API/Actions.cls`, `src/CrunchCo/BI/Dashboard.cls` |
 | + | Community idea [DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772) | Production error stats: errors grouped by item and error type, as a cube, an SCO KPI and a dashboard panel | `src/CrunchCo/BI/IntegrationCube.cls` |
 
 ```bash
@@ -17,6 +17,11 @@ git clone https://gitlab.com/swiftbotlab/crunchco-warehouse-monday.git warehouse
 docker compose up -d --build        # about 3 minutes: builds SCO + loads data + cubes + KPIs + issues
 open http://localhost:52773/crunchco/index.html      # sign in: superuser / SYS (local demo only)
 ```
+
+**What waiting costs, on the contest data:** the 93 overdue store orders are 173 baskets and **$8,673**, and 7 of them are due
+at the stores today; the four short parts mean up to **144 baskets a day ($8,229 a day)** can't be built from Sat Dec 12 if
+the overdue trucks don't arrive; and **20,531 units** ($91,646 at purchase cost) expire within a week, the first lot on Sat Dec 12.
+Every entry shows its numbers and how they add up ([all nine](#review-questions-answered)).
 
 **Demo video:** <!--VIDEO_TLDR-->[Sam's Monday morning, 3:58](https://youtu.be/mTuWfIQzfhc)<!--/VIDEO_TLDR-->
 
@@ -47,9 +52,32 @@ supplier, carrier and week, and again in plain SQL ([details](#1-supplier-on-tim
 `CloseIssue` with Sam's note, and "Draft PO" creates a draft purchase order and its line through SCO's data API classes,
 both after a confirm panel, idempotent, role-checked, CSRF-safe and audited ([details](#6-write-back-sams-decisions-go-into-sco)).
 
+**What does waiting cost on each entry?** Under every entry, "If it waits" gives the units at risk, the money at risk and
+the deadline (when it starts to hurt), and "How it adds up" shows the arithmetic. Money comes only from price fields that
+are in the dataset: a part's purchase cost is `PurchaseOrderLine.value / quantity`, a gift basket's price is
+`SalesOrderLine.value / quantity`, and a store order's value is `SalesOrder.orderValue`. Nothing is estimated.
+
+| # | Do this first | If it waits | Money at risk | Deadline |
+|---|---------------|-------------|---------------|----------|
+| 1 | Ship 93 overdue store orders | 173 baskets | $8,673 store order value | today: 7 are due at the store, 11 are already late there; 16 more orders ($1,805) join tomorrow |
+| 2 | Damp air at the docks | 43,731 cookie and candy units | $231,271 at purchase cost (upper bound: the data has no bin locations) | Sat Dec 12 10:00, when the damp air arrives |
+| 3 | 4 items below minimum stock | up to 144 baskets a day can't be built | $8,229 a day in basket sales | Sat Dec 12: Candy Canes, Gingerbread Cookies and Dark Chocolate Santas run short |
+| 4 | Call Golden Oven Bakery | 1,760 units on 3 late trucks | $9,685 at purchase cost | Sat Dec 12: 2 trucks are needed, ETAs Sun Dec 13 to Tue Dec 15 |
+| 5 | Call Prairie Crunch Snacks | 3,460 units on 7 late trucks | $15,563 at purchase cost | overdue: 3 of the 7 trucks are past the date we needed |
+| 6 | Ask 4 suppliers for dates they can keep | 7,230 units on 13 late trucks | $41,745 at purchase cost | overdue: 9 of the 13 trucks are past the date we needed |
+| 7 | Pull 5,091 expired units | 5,091 expired units | $24,601 at purchase cost, already written off | today, before the next pick |
+| 8 | 61,189 units expire before Jan 1 | 20,531 units expire within a week | $91,646 at purchase cost | Sat Dec 12 12:47: the first of these 15 lots expires |
+| 9 | Warn stores about 64 late deliveries | 141 baskets arriving late | $7,369 store order value | today: the next delivery we promised a store falls due, 40 are already past their date |
+
+Worked by hand, entry 3: Candy Canes go into the Gingerbread House Kit Basket (x1, planned 420 in 30 days = 14 a day) and
+the Winter Wonderland Grand Basket (x2, 350 in 30 days = 11.67 a day), so the plan uses 37.33 a day; 70 on hand last
+through Friday and run short on Saturday. That day five baskets need a part that has run short:
+120/7 x $39.99 + 400/7 x $59.99 + 14 x $44.99 + 11.67 x $89.99 + 310/7 x $54.99 = $8,228.56 a day.
+The unit tests pin this case and the others ([details](#7-what-waiting-costs)).
+
 **How do I run it?** One command, `docker compose up -d --build`, then open http://localhost:52773/crunchco/index.html
 (superuser / SYS). The build installs everything (dataset, cubes, KPIs, issues, production, dashboards);
-`scripts/smoke.sh` then checks 25 things over HTTP, including both KPI counts.
+`scripts/smoke.sh` then checks 26 things over HTTP, including both KPI counts and a cost on every entry.
 
 ## Sam's Monday morning (the demo script)
 
@@ -69,6 +97,9 @@ both after a confirm panel, idempotent, role-checked, CSRF-safe and audited ([de
    6. Ask the other four suppliers for delivery dates they can keep: they kept only 55.6-67% of their promises, but
       89.5-97.4% still came by the date we needed.
    7. to 9. Pull 5,091 expired units; mark down the 61,189 units that expire before Jan 1; warn stores about 64 late deliveries.
+
+   Under each entry, **If it waits** says what waiting costs (for the overdue orders: 173 baskets, $8,673, today) and
+   **How it adds up** opens the arithmetic ([table](#review-questions-answered)).
 3. **Act on it from the list.** On the damp-air entry, **Done: close the SCO issue** closes the humidity issue in SCO
    with Sam's note; on the stock entry, **Draft PO: 630 x Candy Canes (12 ct)** creates purchase order
    `CC-DRAFT-PART001-20261211` (status Draft, 630 units, from Cocoa Ridge Chocolatiers, the supplier that keeps its
@@ -320,6 +351,29 @@ How it is kept safe:
 - **Audited.** Every request, refused ones included, is a row in `CrunchCo_Data.ActionLog` (time, user, action, target,
   outcome, HTTP status, detail, the request body); the issue itself carries the note and the user name.
 
+### 7. What waiting costs
+
+Each entry of "Do this first" carries a `cost` object in `GET /crunchco/api/monday` (`CrunchCo.API.Cost`):
+`units` and `unitLabel`, `usd` and `usdLabel` (`null` when the data has no price for it), `deadline` (a date or date
+and time, flagged `today` or `overdue` against the as-of date), `deadlineLabel`, `ifWait` and `math` (the arithmetic,
+one line per step, shown under "How it adds up").
+
+| Entry | Units | Money (dataset field) | Deadline |
+|-------|-------|-----------------------|----------|
+| Overdue store orders | baskets on those orders (`SalesOrderLine.quantity`) | `SalesOrder.orderValue` | today if any is due at or past its promised store delivery date, else the first such date; plus the orders that turn late tomorrow |
+| Damp air | cookie and candy stock, shippable or too close to ship | units x purchase cost (`PurchaseOrderLine.value / quantity`); an upper bound, because the data has no bin locations | the start of the damp spell (after it: now) |
+| Below minimum stock | gift baskets a day that need a part that has run short | baskets x price (`SalesOrderLine.value / quantity`), per day | the first day the planned demand (`DemandPlan.DailyDemand` x `BOM.quantity`) exceeds the shippable stock on hand |
+| Supplier calls | units on in-transit shipments whose ETA is after the committed date | each line's units x its PO line's value / quantity | the earliest date we asked for on those shipments (overdue if passed) |
+| Expired stock | expired units | at purchase cost, already lost: waiting adds no cost, only the risk of packing them | today, before the next pick |
+| Too close to ship | units that expire within the next 7 days | at purchase cost | the first of those lots to expire |
+| Late store deliveries | baskets on orders whose shipment arrives after the promised date | `SalesOrder.orderValue` | the next promised delivery date (and how many are already past it) |
+| Weather feed failing | cookie and candy units that rely on the humidity alert | none: there is no price for a missed alert in the data, so `usd` is `null` | now |
+
+The ranking itself is unchanged: costs explain each entry, they do not reorder the list. `CrunchCo.Tests.Cost` checks
+the arithmetic by hand (for example 630 x $2.50 = $1,575, and 70 Candy Canes at 37.33 a day run short on day 1), then every
+entry on the contest data, with SQL cross-checks of the totals. Control: with the BOM quantity left out of the demand,
+6 assertions fail.
+
 ## Run it
 
 ### Docker (recommended)
@@ -388,11 +442,14 @@ first: `zn "%SYS"  zpm "enable -map -namespaces SC"`.)
 ## Tests
 
 ```bash
-# unit tests (%UnitTest): 208 assertions, exit code 0 only if all pass (a failed fixture or a test class with no
+# unit tests (%UnitTest): 276 assertions, exit code 0 only if all pass (a failed fixture or a test class with no
 # assertion counts as a failure too)
 docker compose exec crunchco iris session IRIS -U SC '##class(CrunchCo.Tests.Run).Main()'
-# HTTP smoke test of the running container (25 checks; the write-back checks are all refused requests, so it changes nothing)
+# HTTP smoke test of the running container (26 checks; the write-back checks are all refused requests, so it changes nothing)
 scripts/smoke.sh
+# every number in the README's data sections (top to "Run it"), re-derived from the running container through the
+# dashboard API, SCO's KPI API and plain SQL; a planted wrong number must make it fail (exit 1)
+python3 tests/readme_numbers.py http://127.0.0.1:52773 && ! python3 tests/readme_numbers.py http://127.0.0.1:52773 --plant
 # screenshots (Playwright): python tests/screenshots.py http://127.0.0.1:52773 docs/screenshots
 ```
 
@@ -411,6 +468,8 @@ scripts/smoke.sh
   Golden Oven Bakery 165 and 186 of 292; carrier and week bases add up to 1,667), cross-checks them in plain SQL, tests
   the promise and need rules on edge cases, and checks the supplier call list. Control: with the old requested-date
   condition planted in `SupplierOnTimeDelivery`, 13 assertions fail.
+- `CrunchCo.Tests.Cost` checks what waiting costs: the arithmetic by hand, then all nine entries on the contest data
+  (section 7).
 - `CrunchCo.Tests.WriteBack` uses its own SCO issue and its own part (below minimum, bought before from two suppliers):
   every refusal code, a close at the 400-character note limit, a repeat that answers `alreadyClosed` without changing the
   note, the draft quantity and supplier choice (control: without the better supplier's history, the other one is chosen),
@@ -464,7 +523,7 @@ claim them for the bonus; the workarounds are built into the installer.
 ## Project layout
 
 ```
-src/CrunchCo/API        REST dispatch, FEFO lots, Monday summary, write-back actions, errors
+src/CrunchCo/API        REST dispatch, FEFO lots, Monday summary, what waiting costs, write-back actions, errors
 src/CrunchCo/Data       audit log of write-back requests
 src/CrunchCo/BI         7 cubes, helper functions, IRIS BI pivots and dashboard
 src/CrunchCo/Humidity   production items, Embedded Python analyzer, issue sync, pipeline
