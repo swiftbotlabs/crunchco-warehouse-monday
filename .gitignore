@@ -5,3 +5,6 @@ __pycache__/
 node_modules/
 external/
 *.log
+
+# contest dataset: fetched at install time from the organisers repository (see data/dataset/README.md)
+data/dataset/*.csv

@@ -38,6 +38,53 @@ XData FileMap [ MimeType = application/json ]
 }
 
 /// Load every file of the map from directory dir. Returns a JSON summary string.
+/// Downloads the contest dataset from the organisers' setup repository (sc-developer-contest-setup, pinned commit) into dir,
+/// as the organisers asked ("have the script fetch the dataset from the artifacts"), so the CSVs are not kept in this repository.
+/// Every file is checked against dir/SHA256SUMS; a file that is already there with the right checksum is not downloaded again.
+/// Returns JSON {"ok":..., "fetched":[...], "present":[...], "errors":[...]}.
+///   write ##class(CrunchCo.Setup.Loader).FetchDataset("/home/irisowner/crunchco/data/dataset")
+ClassMethod FetchDataset(dir As %String) As %String [ Language = python ]
+{
+import hashlib, json, os, urllib.request
+
+BASE = "https://raw.githubusercontent.com/isc-chlangle/sc-developer-contest-setup/90f15b90705043aab2cd79092db925acc3604a62/dataset/"
+out = {"ok": True, "fetched": [], "present": [], "errors": [], "source": BASE}
+root = os.path.realpath(dir)
+try:
+    sums = [l.split() for l in open(os.path.join(root, "SHA256SUMS")) if l.strip()]
+except OSError as e:
+    out["ok"] = False; out["errors"].append("no SHA256SUMS in " + root + ": " + str(e)); return json.dumps(out)
+
+def sha(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+for want, name in sums:
+    name = name.lstrip("*")
+    if "/" in name or not name.endswith(".csv"):
+        out["ok"] = False; out["errors"].append("bad name in SHA256SUMS: " + name); continue
+    path = os.path.join(root, name)
+    if os.path.isfile(path) and sha(path) == want:
+        out["present"].append(name); continue
+    tmp = path + ".part"
+    try:
+        with urllib.request.urlopen(BASE + name, timeout=60) as r, open(tmp, "wb") as fh:
+            data = r.read(5_000_000)
+            fh.write(data)
+        got = sha(tmp)
+        if got != want:
+            os.remove(tmp); out["ok"] = False; out["errors"].append(name + ": checksum " + got[:12] + " != " + want[:12]); continue
+        os.replace(tmp, path); out["fetched"].append(name)
+    except Exception as e:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        out["ok"] = False; out["errors"].append(name + ": " + str(e))
+return json.dumps(out)
+}
+
 /// Usage: write ##class(CrunchCo.Setup.Loader).LoadAll("/home/irisowner/crunchco/data/dataset")
 ClassMethod LoadAll(dir As %String, verbose As %Boolean = 1) As %String
 {

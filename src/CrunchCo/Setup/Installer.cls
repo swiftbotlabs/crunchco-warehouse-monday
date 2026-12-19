@@ -12,7 +12,11 @@ ClassMethod Run(appDir As %String = "/home/irisowner/crunchco", verbose As %Bool
     try {
         do ..Log(verbose, "0/8 Web applications /crunchco and /crunchco/api, TLS config for Open-Meteo")
         $$$ThrowOnError(..SystemSetup(appDir))
-        do ..Log(verbose, "1/8 Loading the CrunchCo dataset into SC_Data")
+        do ..Log(verbose, "1/8 Fetching the contest dataset (organisers' setup repository, pinned commit, SHA-256 checked)")
+        set f = {}.%FromJSON(##class(CrunchCo.Setup.Loader).FetchDataset(appDir_"/data/dataset"))
+        do ..Log(verbose, "    "_f.fetched.%Size()_" downloaded, "_f.present.%Size()_" already present")
+        if 'f.ok $$$ThrowStatus($$$ERROR($$$GeneralError, "Dataset fetch failed: "_f.errors.%ToJSON()))
+        do ..Log(verbose, "    Loading the CrunchCo dataset into SC_Data")
         set r = {}.%FromJSON(##class(CrunchCo.Setup.Loader).LoadAll(appDir_"/data/dataset", verbose))
         if 'r.ok $$$ThrowStatus($$$ERROR($$$GeneralError, "Dataset load reported errors"))
 
