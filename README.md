@@ -561,8 +561,10 @@ scripts/measure_install.sh --empty-store DIR
   perfect reply. Recorded run: `tests/e2e/recorded-run.txt`.
 - `CrunchCo.Tests.BI` checks the SQL views for external BI tools against the dashboard's model: the totals, each
   supplier's counts and percentages, the call rule, and the *Whom to call* ranking with the units and dollars of each
-  "Call" entry and of the "Ask" group. It also checks that `bireader` may `SELECT` the two views and nothing else. Control: with the "Ask" score raised above "Call now" and negative days late
-  allowed, 9 assertions fail.
+  "Call" entry and of the "Ask" group. It also checks that `bireader` may `SELECT` the two views and nothing else
+  (on an IPM install without `BI_PASSWORD` it checks that there is no such login). Controls: with the "Ask" score
+  raised above "Call now" and negative days late allowed, 9 assertions fail; with `SELECT` granted on a SCO table,
+  the reader test fails.
 - `tests/e2e/bi_dashboard_e2e.py` checks the Superset dashboard in a real browser against `/crunchco/api/monday`, which
   is computed by other code than the views. Controls: a "kept its promise" metric that also counts trucks still on the
   road fails it, and so does the unpatched dialect (ranking out of order). `bi/check_order.py` (run inside the BI

@@ -89,6 +89,11 @@ Method TestWhomToCallOrder()
 /// The read-only login for BI tools (CrunchCo.Setup.Installer.BIReader): SELECT on the two views and nothing else.
 Method TestReader()
 {
+    if '..ReaderExists() {
+        // an IPM install without BI_PASSWORD creates no login (CrunchCo.Setup.Installer.Run): that is the design
+        do $$$AssertEquals($system.Util.GetEnviron("BI_PASSWORD"), "", "no bireader login, and none was asked for (BI_PASSWORD not set)")
+        quit
+    }
     set ok = "3|CrunchCo_BI.SupplierShipment|s,3|CrunchCo_BI.WhomToCall|s"
     set no = "1|SC_Data.Supplier|s,1|SC_Data.SupplyShipment|s,1|SC_Data.Issue|s,1|SC_Data.Issue|u,1|SC_Data.PurchaseOrder|i,"
     set no = no_"1|CrunchCo_Data.ActionLog|s,3|CrunchCo_BI.SupplierShipment|i,3|CrunchCo_BI.WhomToCall|d,9|CrunchCo_BI.KpiWarning|e"
@@ -103,6 +108,13 @@ Method TestReader()
     do $$$AssertEquals(u("Roles"), "CrunchCoBIReader", "bireader has one role, CrunchCoBIReader")
     do $$$AssertStatusOK(##class(Security.Roles).Get("CrunchCoBIReader", .r), "role CrunchCoBIReader exists")
     do $$$AssertEquals(r("Resources"), "%DB_ENSLIB:R,%DB_SC:R,%DB_SCSECONDARY:R", "the role can only read the SC databases (no write, no %Native_*)")
+}
+
+ClassMethod ReaderExists() As %Boolean
+{
+    new $namespace
+    set $namespace = "%SYS"
+    quit ##class(Security.Users).Exists("bireader")
 }
 
 /// "type|object|action" through $SYSTEM.SQL.Security.CheckPrivilege in SC.
