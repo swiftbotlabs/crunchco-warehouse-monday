@@ -26,7 +26,8 @@ services:
     depends_on:
       - crunchco
     environment:
-      BI_IRIS_URI: "iris://bireader:${BI_PASSWORD:-bireader}@crunchco:1972/SC"
+      # BI_IRIS_HOST: only if the service name "crunchco" does not resolve (Podman without aardvark-dns)
+      BI_IRIS_URI: "iris://bireader:${BI_PASSWORD:-bireader}@${BI_IRIS_HOST:-crunchco}:1972/SC"
       BI_ADMIN_PASSWORD: "${BI_ADMIN_PASSWORD:-admin}"
     ports:
       - "127.0.0.1:${BI_PORT:-8088}:8088"

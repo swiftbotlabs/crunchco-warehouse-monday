@@ -382,7 +382,7 @@ entry on the contest data, with SQL cross-checks of the totals. Control: with th
 
 ### 8. External BI: Apache Superset on SCO's data
 
-Sam's supplier question in a BI tool outside SCO: **Apache Superset** (open source) reads SCO's tables in IRIS over SQL
+Sam's supplier question in a BI tool outside SCO: **Apache Superset** (open source) reads SCO's data in IRIS over SQL
 through a read-only login, and its dashboard *Sam's supplier calls* goes from a supplier to its late deliveries to whom
 to call. It runs as an optional service next to the app: `docker compose --profile bi up -d --build`, then
 http://localhost:8088 (user `admin`, password `admin`).
@@ -390,7 +390,8 @@ http://localhost:8088 (user `admin`, password `admin`).
 ![Superset: Sam's supplier calls](docs/screenshots/bi-superset-dashboard.png)
 
 - **The top row** has the two supplier KPIs over all deliveries, kept its promise **59.6%** and met our need **82.8%**,
-  and **23** late trucks still on the road: the numbers of the Warehouse Monday dashboard and of SCO's KPI API.
+  and **23** late trucks still on the road: the Warehouse Monday dashboard's numbers (the two KPIs are also what
+  SCO's KPI API returns).
 - **Whom to call** ranks every supplier by the dashboard's call rule. Golden Oven Bakery and Prairie Crunch Snacks come
   first ("Call now": both KPIs below SCO's warning threshold), with the units and dollars on their late trucks and the
   first date we needed them; then the suppliers to ask for dates they can keep.
@@ -414,7 +415,7 @@ How it is built:
   `BI_PASSWORD` is set, so an existing SCO instance gets no login with a known password.
 - **`bi/`**: the official `apache/superset:6.1.0` image pinned by digest, with the InterSystems dialect
   `sqlalchemy-iris==0.19.1` and `intersystems-irispython==5.3.2` installed by hash. Superset has no IRIS support of its
-  own, so `bi/` adds two small files. `iris_engine_spec.py` tells Superset's SQL parser that IRIS writes `SELECT TOP n`
+  own, so `bi/` adds it in two small files. `iris_engine_spec.py` tells Superset's SQL parser that IRIS writes `SELECT TOP n`
   as T-SQL does, and gives it IRIS date functions. `iris_sa14.py` fits the dialect to the SQLAlchemy version in
   Superset and reads the IRIS version with `SELECT $ZVERSION`, because the dialect's own way needs the
   `%Native_ClassExecution` resource, which a read-only login must not have. It also fixes a dialect bug: with a row
@@ -469,6 +470,11 @@ The external BI report (section 8) is an optional profile. It adds an Apache Sup
 docker compose --profile bi up -d --build   # http://localhost:8088, admin / admin; BI_PORT, BI_ADMIN_PASSWORD, BI_PASSWORD to change
 tests/e2e/run_bi.sh                          # the BI report checked in a real browser against the app's API
 ```
+
+Superset reaches IRIS by the service name `crunchco`, which Docker Compose resolves, and so does Podman through
+aardvark-dns. If `docker compose logs superset` says `IRIS not reachable`, your Podman has no aardvark-dns: start it
+with the IRIS container's address, `BI_IRIS_HOST=$(podman inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' crunchco) podman-compose --profile bi up -d --force-recreate --no-deps superset`
+(`--no-deps` leaves the IRIS container as it is).
 
 ### IPM (into an existing SCO instance)
 
