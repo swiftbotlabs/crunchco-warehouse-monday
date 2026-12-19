@@ -100,7 +100,7 @@
     $("weatherMode").textContent = modeLabel();
     renderKpis(m);
     renderActions(m.actions || []);
-    renderSuppliers(m.suppliers || [], kpi(m, "SupplierOnTimeDelivery"));
+    renderSuppliers(m.suppliers || [], kpi(m, "SupplierOnTimeDelivery"), kpi(m, "SupplierNeedDateMet"), m.supplierWeeks || []);
     renderHumidity(h);
     renderStock(m.inventory || {}, m);
     renderOrders(m.lateOrders || {});
@@ -127,12 +127,19 @@
   function kpi(m, name) { return (m.kpis || []).filter(function (k) { return k.name === name; })[0] || {}; }
 
   var KPI_VIEW = [
-    { name: "SupplierOnTimeDelivery", label: "Suppliers delivering on time", unit: "%", link: "#suppliers", foot: function (k) { return k.details ? fmt(k.details.rawValue) + " of " + fmt(k.details.baseValue) + " deliveries came by the PO date" : ""; }, thr: function (k) { return "watch < " + k.watching + "%, act < " + k.warning + "%"; } },
+    { name: "SupplierOnTimeDelivery", label: "Suppliers kept their promise", unit: "%", link: "#suppliers", foot: function (k) { return k.details ? fmt(k.details.rawValue) + " of " + fmt(k.details.baseValue) + " deliveries came by the date the supplier committed" : ""; }, thr: function (k) { return "watch < " + k.watching + "%, act < " + k.warning + "%"; } },
+    { name: "SupplierNeedDateMet", label: "Deliveries by our need date", unit: "%", link: "#suppliers", foot: function (k) { return k.details ? fmt(k.details.rawValue) + " of " + fmt(k.details.baseValue) + " came by the date our purchase order asked for" : ""; }, thr: function (k) { return "watch < " + k.watching + "%, act < " + k.warning + "%"; } },
     { name: "ExpiringInventoryPct", label: "Stock too old to ship to stores", unit: "%", link: "#stock", foot: function (k, m) { return k.details ? fmt(k.details.rawValue) + " of " + fmt(k.details.baseValue) + " units expire before " + day(m.shipCutoff) + " (stores need " + m.minShelfLifeDays + " days)" : ""; }, thr: function (k) { return "watch \u2265 " + k.watching + "%"; } },
     { name: "LateSalesOrders", label: "Late store orders", unit: "", link: "#orders", foot: function (k, m) { return fmt(m.lateOrders.overdueCount) + " not shipped, " + fmt(m.lateOrders.inTransitLateCount) + " arriving late"; }, thr: function (k) { return "SCO issues"; } },
     { name: "InboundShipmentsLate", label: "Inbound arriving late", unit: "", link: "#suppliers", foot: function () { return "trucks on the road, past the date we asked for"; }, thr: function () { return "SCO issues"; } },
     { name: "WarehouseDampRisk", label: "Dock humidity, next 48 h", unit: "%", link: "#humidity", foot: function (k, m) { return "highest est. RH at the " + m.humidity.dockTempC + "\u00b0C dock; alert at " + m.humidity.threshold + "%"; }, thr: function (k) { return "act \u2265 " + k.warning + "%"; } }
   ];
+
+  /* a percentage KPI with SCO's counts is shown to one decimal (994 / 1,667 = 59.6%); SCO rounds the value itself */
+  function pct1(k, v) {
+    if (v.unit === "%" && k.details && k.details.baseValue) return Math.round(1000 * k.details.rawValue / k.details.baseValue) / 10;
+    return k.value;
+  }
 
   function renderKpis(m) {
     $("kpis").innerHTML = KPI_VIEW.map(function (v) {
@@ -142,7 +149,7 @@
       var word = { red: "Act", amber: "Watch", green: "OK", neutral: "" }[status];
       return '<a class="kpi ' + esc(status) + '" href="' + v.link + '" title="SCO Business KPI ' + esc(k.name) + '">' +
         '<div class="label">' + esc(v.label) + "</div>" +
-        '<div class="value">' + (k.value === null ? "&ndash;" : esc(fmt(k.value))) + (v.unit ? "<small>" + v.unit + "</small>" : "") + "</div>" +
+        '<div class="value">' + (k.value === null ? "&ndash;" : esc(fmt(pct1(k, v), 1))) + (v.unit ? "<small>" + v.unit + "</small>" : "") + "</div>" +
         '<div class="foot"><span>' + esc(v.foot(k, m)) + "</span>" + (word ? '<span class="tag ' + esc(status) + '">' + word + "</span>" : "") + "</div>" +
         "</a>";
     }).join("");
@@ -176,13 +183,31 @@
     el.innerHTML = s + "</svg>";
   }
 
-  function renderSuppliers(rows, k) {
+  /* both on-time measures per supplier: kept its promise (lead, solid) and met our need (outline) */
+  function renderSuppliers(rows, k, kn, weeks) {
     var warn = k.warning || 80, watch = k.watching || 90;
-    rows = rows.slice().sort(function (a, b) { return a.otd - b.otd; });
-    hbars($("supChart"), rows.map(function (r) {
-      var c = r.otd < warn ? "var(--red)" : r.otd < watch ? "var(--amber)" : "var(--green)";
-      return { label: r.supplier, value: r.otd, color: c, text: r.otd + "%" + (r.lateInTransit ? " (" + r.lateInTransit + " late)" : "") };
-    }), { max: 100, left: 150, right: 78, aria: "On-time delivery by supplier", thresholds: [{ v: warn, label: warn + "%" }, { v: watch, label: watch + "%" }] });
+    rows = rows.slice().sort(function (a, b) { return a.keptPct1 - b.keptPct1; });
+    var W = 520, rowH = 44, left = 150, right = 70, top = 18, H = top + rows.length * rowH + 6;
+    var x = function (v) { return left + (W - left - right) * v / 100; };
+    var col = function (v) { return v < warn ? "var(--red)" : v < watch ? "var(--amber)" : "var(--green)"; };
+    var s = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Supplier on-time delivery: kept its promise and met our need, by supplier">';
+    [{ v: warn, label: warn + "%" }, { v: watch, label: watch + "%" }].forEach(function (t) {
+      s += '<line class="thr" x1="' + x(t.v) + '" x2="' + x(t.v) + '" y1="10" y2="' + (H - 4) + '"/><text x="' + x(t.v) + '" y="9" text-anchor="middle">' + esc(t.label) + "</text>";
+    });
+    rows.forEach(function (r, i) {
+      var y = top + i * rowH;
+      s += '<text class="lbl" x="' + (left - 8) + '" y="' + (y + 16) + '" text-anchor="end">' + esc(r.supplier) + "</text>";
+      s += '<text x="' + (left - 8) + '" y="' + (y + 30) + '" text-anchor="end">' + esc(fmt(r.delivered)) + " deliveries</text>";
+      s += '<rect x="' + left + '" y="' + (y + 5) + '" width="' + Math.max(1, x(r.keptPct1) - left) + '" height="15" rx="3" fill="' + col(r.keptPct1) + '"><title>Kept its promise: ' + esc(fmt(r.kept)) + " of " + esc(fmt(r.delivered)) + "</title></rect>";
+      s += '<text class="val" x="' + (x(r.keptPct1) + 6) + '" y="' + (y + 17) + '">' + esc(fmt(r.keptPct1, 1)) + "% kept</text>";
+      s += '<rect x="' + left + '" y="' + (y + 23) + '" width="' + Math.max(1, x(r.needPct1) - left) + '" height="11" rx="3" fill="none" stroke="' + col(r.needPct1) + '" stroke-width="1.5"><title>Met our need: ' + esc(fmt(r.needMet)) + " of " + esc(fmt(r.delivered)) + "</title></rect>";
+      s += '<text x="' + (x(r.needPct1) + 6) + '" y="' + (y + 33) + '">' + esc(fmt(r.needPct1, 1)) + "% need</text>";
+    });
+    $("supChart").innerHTML = s + "</svg>";
+    $("supWeeks").innerHTML = (weeks || []).length ? "<thead><tr><th>Delivery week</th>" + weeks.map(function (w) { return "<th class=num>" + esc(w.week.replace(/^(\d{4})W/, "wk ")) + "</th>"; }).join("") + "</tr></thead><tbody>" +
+      "<tr><td>Kept its promise</td>" + weeks.map(function (w) { return '<td class="num">' + esc(w.keptPct) + "%</td>"; }).join("") + "</tr>" +
+      "<tr><td>Met our need</td>" + weeks.map(function (w) { return '<td class="num">' + esc(w.needPct) + "%</td>"; }).join("") + "</tr>" +
+      "<tr><td class=hint>Deliveries</td>" + weeks.map(function (w) { return '<td class="num hint">' + esc(fmt(w.delivered)) + "</td>"; }).join("") + "</tr></tbody>" : "";
   }
 
   function renderRevenue(rows) {

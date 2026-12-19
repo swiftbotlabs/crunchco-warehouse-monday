@@ -1,0 +1,24 @@
+{
+  "name": "SupplierNeedDateMet",
+  "label": "Supplier deliveries by our need date %",
+  "description": "Met our need: share of delivered supply shipments that arrived on or before the requested delivery date of their purchase order. Below 90% watch, below 80% act.",
+  "type": "DeepSee",
+  "baseObject": "SupplyShipment",
+  "status": "Active",
+  "watchingThreshold": 90,
+  "warningThreshold": 80,
+  "issueKpi": false,
+  "deepseeKpiSpec": {
+    "namespace": "SC",
+    "cube": "CrunchCoSupplierDelivered",
+    "kpiMeasure": "%COUNT",
+    "valueType": "percentage",
+    "kpiConditions": ["[otd].[H1].[status].&[On time]"],
+    "baseConditions": ["[arrival].[H1].[state].&[Delivered]"],
+    "kpiDimensions": [
+      {"name": "supplier", "label": "Supplier", "cubeDimension": "[supplier].[H1].[name]"},
+      {"name": "carrier", "label": "Carrier", "cubeDimension": "[carrier].[H1].[name]"},
+      {"name": "week", "label": "Delivery week", "cubeDimension": "[deliveryDate].[H1].[week]"}
+    ]
+  }
+}

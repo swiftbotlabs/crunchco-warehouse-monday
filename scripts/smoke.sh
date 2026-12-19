@@ -38,5 +38,10 @@ check 200 "$API/monday" 'len(j["actions"])>=3 and len(j["kpis"])>=5 and all(k.ge
 check 200 "$API/monday" 'j["humidity"]["mode"] in ("demo","live") and (j["humidity"]["mode"]!="demo" or j["humidity"]["fetchedAt"]=="2026-12-11T07:00")' -u "$AUTH"
 check 200 "$API/monday" '"groups" in j["integration"] and any(k["name"]=="IntegrationErrors" for k in j["kpis"])' -u "$AUTH"
 check 400 "$API/humidity/refresh?mode=bogus" 'j["error"]["code"]=="BAD_MODE"' -u "$AUTH" -X POST
+# supplier on-time delivery, both definitions, through SCO's own KPI API
+KPI="$BASE/api/SC/scbi/v1/kpi/values"
+check 200 "$KPI/SupplierOnTimeDelivery" 'j["values"][0]["details"]["rawValue"]==994 and j["values"][0]["details"]["baseValue"]==1667' -u "$AUTH"
+check 200 "$KPI/SupplierNeedDateMet" 'j["values"][0]["details"]["rawValue"]==1381 and j["values"][0]["details"]["baseValue"]==1667' -u "$AUTH"
+check 200 "$KPI/SupplierOnTimeDelivery?expandDimension=week" 'sum(v["details"]["rawValue"] for v in j["values"])==994' -u "$AUTH"
 check 200 "$BASE/crunchco/index.html" ''
 echo "SMOKE PASSED: $pass checks"

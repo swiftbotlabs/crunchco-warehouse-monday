@@ -58,7 +58,7 @@ h2 { font-size: 15px; }
 
 main { max-width: 1480px; margin: 0 auto; padding: 16px 20px 32px; }
 
-.kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+.kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
 .kpi {
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow);
   padding: 12px 14px; border-left: 4px solid var(--ink-3); text-decoration: none; color: inherit; display: block;
@@ -162,3 +162,9 @@ select { flex: 1; }
 .kpi .foot .tag { flex: none; }
 .todo { border-top: 3px solid var(--brand); }
 .todo h2 { font-size: 18px; }
+
+/* supplier card: the two on-time definitions, and both by delivery week */
+.defs { margin: -4px 0 8px; font-size: 12px; color: var(--ink-2); }
+.defs strong { color: var(--ink); font-weight: 600; }
+.tbl.weeks { margin-top: 8px; font-size: 12px; }
+.tbl.weeks td, .tbl.weeks th { padding: 3px 6px; }

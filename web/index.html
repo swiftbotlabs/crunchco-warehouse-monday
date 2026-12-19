@@ -51,8 +51,10 @@
     <div class="col-right">
       <div class="row2">
         <section class="card" id="suppliers" aria-labelledby="supTitle">
-          <div class="card-h"><h2 id="supTitle">Supplier on-time delivery</h2><span class="hint">Delivered by the PO requested date &middot; SCO KPI <code>SupplierOnTimeDelivery</code></span></div>
+          <div class="card-h"><h2 id="supTitle">Supplier on-time delivery</h2><span class="hint">SCO KPIs <code>SupplierOnTimeDelivery</code>, <code>SupplierNeedDateMet</code></span></div>
+          <p class="defs"><strong>Kept its promise</strong> (solid): delivered on or before the date the supplier committed to. <strong>Met our need</strong> (outline): on or before the date our purchase order asked for. Calls are decided on the first; the second says how much it hurt.</p>
           <div id="supChart" class="chart"></div>
+          <div class="table-wrap"><table id="supWeeks" class="tbl weeks" aria-label="Both measures by delivery week"></table></div>
         </section>
         <section class="card" id="humidity" aria-labelledby="humTitle">
           <div class="card-h"><h2 id="humTitle">Dock humidity, next 48 h</h2><span class="hint" id="humHint"></span></div>

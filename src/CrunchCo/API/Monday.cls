@@ -4,7 +4,7 @@ Class CrunchCo.API.Monday
 {
 
 /// KPI name -> direction ("up" = higher is better) and unit.
-Parameter KPIS = "SupplierOnTimeDelivery:up:%,ExpiringInventoryPct:down:%,LateSalesOrders:down:orders,InboundShipmentsLate:down:shipments,RevenueByProduct:none:USD,WarehouseDampRisk:down:%,IntegrationErrors:down:errors";
+Parameter KPIS = "SupplierOnTimeDelivery:up:%,SupplierNeedDateMet:up:%,ExpiringInventoryPct:down:%,LateSalesOrders:down:orders,InboundShipmentsLate:down:shipments,RevenueByProduct:none:USD,WarehouseDampRisk:down:%,IntegrationErrors:down:errors";
 
 ClassMethod Build() As %DynamicObject
 {
@@ -13,6 +13,7 @@ ClassMethod Build() As %DynamicObject
     do ##class(CrunchCo.BI.Util).RefreshIntegrationCube()
     set out.kpis = ..Kpis()
     set out.suppliers = ..Suppliers()
+    set out.supplierWeeks = ..SupplierWeeks()
     set out.revenue = ..KpiBreakdown("RevenueByProduct", "product")
     set out.lateOrders = ..LateOrders(asOfH)
     set out.inventory = ..Inventory(asOfH)
@@ -80,21 +81,66 @@ ClassMethod KpiBreakdown(name As %String, dim As %String) As %DynamicArray
     quit $select($isobject(vals): vals, 1: [])
 }
 
-/// Supplier OTD (SCO KPI breakdown) joined with in-transit late shipments per supplier.
+/// Per supplier, both on-time measures from their SCO KPI breakdowns:
+///  kept its promise (SupplierOnTimeDelivery, vs the committed date) and met our need
+///  (SupplierNeedDateMet, vs the PO requested date), plus shipments on the road that will miss
+///  their committed date (cube CrunchCoSupplierDelivery) and that will arrive after the date we
+///  asked for (issue KPI InboundShipmentsLate).
 ClassMethod Suppliers() As %DynamicArray
 {
-    set late = ..KpiBreakdown("InboundShipmentsLate", "supplier")
-    set lateBy = {}
-    set it = late.%GetIterator()
-    while it.%GetNext(, .r) { do lateBy.%Set(r.label, r.value) }
+    set lateBy = ..ByLabel(..KpiBreakdown("InboundShipmentsLate", "supplier"), 1)
+    set needBy = ..ByLabel(..KpiBreakdown("SupplierNeedDateMet", "supplier"))
+    set willMiss = ..WillMissPromise()
     set out = []
     set it = ..KpiBreakdown("SupplierOnTimeDelivery", "supplier").%GetIterator()
     while it.%GetNext(, .r) {
-        set row = {"supplier":(r.label), "otd":(r.value), "lateInTransit":(+lateBy.%Get(r.label))}
-        if $isobject(r.details) set row.onTime = r.details.rawValue, row.delivered = r.details.baseValue
+        set n = needBy.%Get(r.label)
+        set row = {"supplier":(r.label), "keptPct":(r.value), "needPct":($select($isobject(n): n.value, 1: "")), "willMissPromise":(+willMiss.%Get(r.label)), "lateInTransit":(+lateBy.%Get(r.label))}
+        if $isobject(r.details) set row.kept = r.details.rawValue, row.delivered = r.details.baseValue
+        if $isobject(n) && $isobject(n.details) set row.needMet = n.details.rawValue
+        // one decimal from SCO's own counts (the KPI value itself is rounded to a whole percent)
+        set row.keptPct1 = row.keptPct, row.needPct1 = row.needPct
+        set:+row.delivered row.keptPct1 = +$fnumber(row.kept * 100 / row.delivered, "", 1)
+        set:+row.delivered&&(row.needMet'="") row.needPct1 = +$fnumber(row.needMet * 100 / row.delivered, "", 1)
         do out.%Push(row)
     }
     quit out
+}
+
+/// Both supplier measures by delivery week (SCO KPI breakdowns), oldest week first.
+ClassMethod SupplierWeeks() As %DynamicArray
+{
+    set needBy = ..ByLabel(..KpiBreakdown("SupplierNeedDateMet", "week"))
+    set out = [], it = ..KpiBreakdown("SupplierOnTimeDelivery", "week").%GetIterator()
+    while it.%GetNext(, .r) {
+        set n = needBy.%Get(r.label)
+        do out.%Push({"week":(r.label), "keptPct":(r.value), "needPct":($select($isobject(n): n.value, 1: "")), "kept":($select($isobject(r.details): r.details.rawValue, 1: "")), "delivered":($select($isobject(r.details): r.details.baseValue, 1: ""))})
+    }
+    quit out
+}
+
+/// label -> row (or value when valueOnly) of a KPI breakdown.
+ClassMethod ByLabel(rows As %DynamicArray, valueOnly As %Boolean = 0) As %DynamicObject
+{
+    set o = {}, it = rows.%GetIterator()
+    while it.%GetNext(, .r) { do o.%Set(r.label, $select(valueOnly: r.value, 1: r)) }
+    quit o
+}
+
+/// Supplier name -> shipments in transit whose ETA is after the date the supplier committed to
+/// (cube CrunchCoSupplierDelivery, promise status "In transit - will miss").
+ClassMethod WillMissPromise() As %DynamicObject
+{
+    set o = {}
+    try {
+        set rs = ##class(%DeepSee.ResultSet).%ExecuteDirect("SELECT {[promise].[H1].[status].&[In transit - will miss]} ON 0, NON EMPTY [supplier].[H1].[name].Members ON 1 FROM [CrunchCoSupplierDelivery]")
+        for r=1:1:rs.%GetRowCount() {
+            kill names
+            do rs.%GetOrdinalLabel(.names, 2, r)
+            do o.%Set($get(names(1)), +rs.%GetOrdinalValue(1, r))
+        }
+    } catch {}
+    quit o
 }
 
 /// Late store orders: counts by late status (SCO KPI breakdown) + the oldest overdue orders.
@@ -265,18 +311,9 @@ ClassMethod Actions(m As %DynamicObject) As %DynamicArray
             "detail":($select(anyOverdue: "Inbound trucks are past their ETA: check receiving first, then chase the carriers.", 1: "Expedite the inbound shipments.")),
             "items":(items), "link":"#stock"})
     }
-    // 4. suppliers below the OTD warning threshold with shipments late on the road
-    set warn = 80
-    set it = m.kpis.%GetIterator()
-    while it.%GetNext(, .k) { if k.name = "SupplierOnTimeDelivery" set warn = k.warning }
-    set it = m.suppliers.%GetIterator()
-    while it.%GetNext(, .s) {
-        continue:(s.otd>=warn)
-        do list.%Push({"score":(70 + s.lateInTransit), "area":"suppliers", "severity":2,
-            "title":("Call "_s.supplier_": on time "_s.otd_"% of deliveries"),
-            "detail":(s.lateInTransit_" of their shipments on the road will arrive after the date we asked for. Ask for new ETAs and consider a second source for January."),
-            "link":"#suppliers"})
-    }
+    // 4. supplier calls (see SupplierActions)
+    set it = ..SupplierActions(m).%GetIterator()
+    while it.%GetNext(, .a) { do list.%Push(a) }
     // 5. expired stock on the shelves
     if m.inventory.totals.expired > 0 {
         do list.%Push({"score":60, "area":"expiry", "severity":2,
@@ -318,6 +355,43 @@ ClassMethod Actions(m As %DynamicObject) As %DynamicArray
     set s = "", rank = 0
     for { set s = $order(key(s)) quit:s=""  set i = "" for { set i = $order(key(s, i)) quit:i=""  set a = list.%Get(i), rank = rank + 1, a.rank = rank do sorted.%Push(a) } }
     quit sorted
+}
+
+/// Supplier calls for "Do this first". "Kept its promise" (SupplierOnTimeDelivery, vs the committed
+/// date) leads: every supplier below its warning threshold gets a call, because Sam books dock slots,
+/// crews and store baskets on the dates suppliers commit to. "Met our need" (SupplierNeedDateMet, vs the
+/// PO requested date) sets how urgent the call is: a supplier that misses both gets its own call, the
+/// others are asked together for dates they can keep. m needs m.kpis and m.suppliers.
+ClassMethod SupplierActions(m As %DynamicObject) As %DynamicArray
+{
+    set list = []
+    set warn = 80, needWarn = 80
+    set it = m.kpis.%GetIterator()
+    while it.%GetNext(, .k) { set:k.name="SupplierOnTimeDelivery" warn = k.warning  set:k.name="SupplierNeedDateMet" needWarn = k.warning }
+    kill order
+    set it = m.suppliers.%GetIterator()
+    while it.%GetNext(, .s) { set:(s.keptPct1'="")&&(s.keptPct1<warn) order(+s.keptPct1, s.supplier) = s }
+    set promiseOnly = [], lo = "", hi = "", needLo = "", needHi = ""
+    set p = "" for { set p = $order(order(p)) quit:p=""  set nm = "" for { set nm = $order(order(p, nm), 1, s) quit:nm=""
+        if (s.needPct1 '= "") && (s.needPct1 < needWarn) {
+            do list.%Push({"score":(75 + $normalize((warn - s.keptPct1) / 10, 2)), "area":"suppliers", "severity":3, "supplier":(s.supplier),
+                "title":("Call "_s.supplier_": kept "_s.keptPct1_"% of its delivery promises, and only "_s.needPct1_"% came by the date we needed"),
+                "detail":($fnumber(s.kept, ",")_" of "_$fnumber(s.delivered, ",")_" deliveries by the date they committed, "_$fnumber(s.needMet, ",")_" by our PO date. "_s.willMissPromise_" shipment"_$select(s.willMissPromise = 1: "", 1: "s")_" on the road will miss the new promise. Ask for dates they can keep, expedite what is late and line up a second source for January."),
+                "link":"#suppliers"})
+        } else {
+            do promiseOnly.%Push(s.supplier_": kept "_s.keptPct1_"% of promises ("_$fnumber(s.kept, ",")_"/"_$fnumber(s.delivered, ",")_"), met our need "_s.needPct1_"%"_$select(s.willMissPromise: ", "_s.willMissPromise_" on the road will miss", 1: ""))
+            set:(lo="")||(s.keptPct1<lo) lo = s.keptPct1  set:(hi="")||(s.keptPct1>hi) hi = s.keptPct1
+            set:(needLo="")||(s.needPct1<needLo) needLo = s.needPct1  set:(needHi="")||(s.needPct1>needHi) needHi = s.needPct1
+        }
+    } }
+    if promiseOnly.%Size() {
+        set n = promiseOnly.%Size()
+        do list.%Push({"score":68, "area":"suppliers", "severity":2,
+            "title":("Ask "_n_" supplier"_$select(n > 1: "s", 1: "")_" for delivery dates they can keep (kept "_$select(lo = hi: lo, 1: lo_"-"_hi)_"% of promises)"),
+            "detail":("Most of the promises they missed were earlier than the date we asked for, so "_$select(needLo = needHi: needLo, 1: needLo_"-"_needHi)_"% still came by the date we needed. Until their promises improve, plan dock slots on the date we asked for, not the date they promised."),
+            "items":(promiseOnly), "link":"#suppliers"})
+    }
+    quit list
 }
 
 /// Rows with a value other than 0.

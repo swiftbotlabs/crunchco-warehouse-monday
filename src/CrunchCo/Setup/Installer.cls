@@ -31,7 +31,7 @@ ClassMethod Run(appDir As %String = "/home/irisowner/crunchco", verbose As %Bool
         do ..Log(verbose, "    "_h.stored.stored_" hourly readings, "_h.spells.%Size()_" damp spell(s)")
 
         do ..Log(verbose, "4/8 Building cubes")
-        for cube = "CrunchCoSupplierDelivery", "CrunchCoInventory", "CrunchCoSalesOrders", "CrunchCoSalesLines", "CrunchCoHumidity", "CrunchCoIntegrationEvents" {
+        for cube = "CrunchCoSupplierDelivery", "CrunchCoSupplierDelivered", "CrunchCoInventory", "CrunchCoSalesOrders", "CrunchCoSalesLines", "CrunchCoHumidity", "CrunchCoIntegrationEvents" {
             $$$ThrowOnError(##class(%DeepSee.Utils).%BuildCube(cube, 0, 0))
             do ..Log(verbose, "    "_cube_" built")
         }

@@ -3,7 +3,7 @@
 Class CrunchCo.Tests.Run
 {
 
-Parameter CASES = "CrunchCo.Tests.Lots,CrunchCo.Tests.Humidity,CrunchCo.Tests.Integration";
+Parameter CASES = "CrunchCo.Tests.Lots,CrunchCo.Tests.Humidity,CrunchCo.Tests.Integration,CrunchCo.Tests.Suppliers";
 
 /// Returns the number of failed assertions (or errors); -1 if no assertion ran.
 ClassMethod All() As %Integer

@@ -61,16 +61,48 @@ ClassMethod ShipmentRequestedDay(shipmentUid As %String) As %Integer
     quit ..DayOf($get(req))
 }
 
-/// On-time delivery status of a supply shipment against the purchase order requested date:
-/// "On time", "Late", "In transit - on track", "In transit - late" (ETA after requested date).
+/// "Met our need": status of a supply shipment against the date we asked for (the purchase order
+/// requested date, see ShipmentRequestedDay): "On time", "Late", "In transit - on track",
+/// "In transit - late" (ETA after the requested date). Used by KPI SupplierNeedDateMet.
 ClassMethod ShipmentOTDStatus(shipmentUid As %String) As %String
 {
     &sql(SELECT actualTimeOfArrival, estimatedTimeOfArrival INTO :ata, :eta FROM SC_Data.SupplyShipment WHERE uid = :shipmentUid)
     quit:SQLCODE'=0 "Unknown"
-    set req = ..ShipmentRequestedDay(shipmentUid)
-    quit:req="" "Unknown"
-    if ata '= "" quit $select(..DayOf(ata) <= req: "On time", 1: "Late")
-    quit $select((eta '= "") && (..DayOf(eta) > req): "In transit - late", 1: "In transit - on track")
+    quit ..NeedStatus(..DayOf(ata), ..DayOf(eta), ..ShipmentRequestedDay(shipmentUid))
+}
+
+/// Pure rule behind ShipmentOTDStatus (day numbers; "" = no date). Compared by day, so a delivery
+/// at any time on the requested day is on time.
+ClassMethod NeedStatus(ataDay As %Integer, etaDay As %Integer, requestedDay As %Integer) As %String
+{
+    quit:requestedDay="" "Unknown"
+    if ataDay '= "" quit $select(ataDay <= requestedDay: "On time", 1: "Late")
+    quit $select((etaDay '= "") && (etaDay > requestedDay): "In transit - late", 1: "In transit - on track")
+}
+
+/// The date the supplier promised: the shipment's committed delivery date (day number, "" if none).
+ClassMethod ShipmentCommittedDay(shipmentUid As %String) As %Integer
+{
+    &sql(SELECT committedTimeOfArrival INTO :c FROM SC_Data.SupplyShipment WHERE uid = :shipmentUid)
+    quit $select(SQLCODE = 0: ..DayOf($get(c)), 1: "")
+}
+
+/// "Kept its promise": status of a supply shipment against the delivery date the supplier committed
+/// to: "Kept", "Missed", "In transit - will miss" (ETA after the committed date), "In transit - on track",
+/// "No commitment". Used by KPI SupplierOnTimeDelivery.
+ClassMethod ShipmentPromiseStatus(shipmentUid As %String) As %String
+{
+    &sql(SELECT actualTimeOfArrival, estimatedTimeOfArrival, committedTimeOfArrival INTO :ata, :eta, :com FROM SC_Data.SupplyShipment WHERE uid = :shipmentUid)
+    quit:SQLCODE'=0 "Unknown"
+    quit ..PromiseStatus(..DayOf(ata), ..DayOf(eta), ..DayOf(com))
+}
+
+/// Pure rule behind ShipmentPromiseStatus (day numbers; "" = no date), compared by day.
+ClassMethod PromiseStatus(ataDay As %Integer, etaDay As %Integer, committedDay As %Integer) As %String
+{
+    quit:committedDay="" "No commitment"
+    if ataDay '= "" quit $select(ataDay <= committedDay: "Kept", 1: "Missed")
+    quit $select((etaDay '= "") && (etaDay > committedDay): "In transit - will miss", 1: "In transit - on track")
 }
 
 /// Whole days a delivered shipment arrived after the requested date (0 when on time, "" in transit).
@@ -82,6 +114,21 @@ ClassMethod ShipmentDaysLate(shipmentUid As %String) As %Integer
     quit:req="" ""
     set d = ..DayOf(ata) - req
     quit $select(d > 0: d, 1: 0)
+}
+
+/// Whole days a delivered shipment arrived after the date the supplier committed to (0 when kept, "" in transit).
+ClassMethod ShipmentDaysLateVsCommitted(shipmentUid As %String) As %Integer
+{
+    &sql(SELECT actualTimeOfArrival, committedTimeOfArrival INTO :ata, :com FROM SC_Data.SupplyShipment WHERE uid = :shipmentUid)
+    quit:(SQLCODE'=0)||(ata="")||(com="") ""
+    set d = ..DayOf(ata) - ..DayOf(com)
+    quit $select(d > 0: d, 1: 0)
+}
+
+/// 1 when the shipment missed, or will miss, the date the supplier committed to.
+ClassMethod ShipmentMissedPromise(shipmentUid As %String) As %Integer [ CodeMode = expression ]
+{
+$zconvert(..ShipmentPromiseStatus(shipmentUid), "L") [ "miss"
 }
 
 /// Expiry bucket of an inventory lot relative to AsOf:

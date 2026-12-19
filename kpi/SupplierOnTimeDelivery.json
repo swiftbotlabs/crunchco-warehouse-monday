@@ -1,7 +1,7 @@
 {
   "name": "SupplierOnTimeDelivery",
-  "label": "Supplier on-time delivery %",
-  "description": "Share of delivered supply shipments that arrived on or before the requested delivery date of their purchase order. Higher is better: below 90% watch the supplier, below 80% escalate.",
+  "label": "Supplier on-time delivery: kept its promise %",
+  "description": "Kept its promise: share of delivered supply shipments that arrived on or before the delivery date the supplier committed to. Below 90% watch, below 80% call the supplier.",
   "type": "DeepSee",
   "baseObject": "SupplyShipment",
   "status": "Active",
@@ -10,10 +10,10 @@
   "issueKpi": false,
   "deepseeKpiSpec": {
     "namespace": "SC",
-    "cube": "CrunchCoSupplierDelivery",
+    "cube": "CrunchCoSupplierDelivered",
     "kpiMeasure": "%COUNT",
     "valueType": "percentage",
-    "kpiConditions": ["[otd].[H1].[status].&[On time]"],
+    "kpiConditions": ["[promise].[H1].[status].&[Kept]"],
     "baseConditions": ["[arrival].[H1].[state].&[Delivered]"],
     "kpiDimensions": [
       {"name": "supplier", "label": "Supplier", "cubeDimension": "[supplier].[H1].[name]"},

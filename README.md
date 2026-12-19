@@ -6,10 +6,10 @@ InterSystems Supply Chain Orchestrator (SCO) and covers all four contest tasks:
 
 | # | Task | What we built | Where |
 |---|------|---------------|-------|
-| 1 | Supplier on-time KPI | Analytics cube `CrunchCoSupplierDelivery` + SCO Business KPI `SupplierOnTimeDelivery` (by supplier, carrier, week) and issue KPI `InboundShipmentsLate` | `src/CrunchCo/BI`, `kpi/` |
+| 1 | Supplier on-time KPI | Two SCO Business KPIs, each by supplier, carrier and week: **kept its promise** `SupplierOnTimeDelivery` (by the supplier's committed date: **59.6%**, 994 of 1,667) and **met our need** `SupplierNeedDateMet` (by the PO requested date: **82.8%**, 1,381 of 1,667), plus issue KPI `InboundShipmentsLate` | `src/CrunchCo/BI`, `kpi/` |
 | 2 | Next-expiring lot API | `GET /crunchco/api/lots/next/{item}`: the in-stock lot that expires next, skipping expired lots and lots that expire within 3 weeks; clear 400/404 errors; unit tests | `src/CrunchCo/API/Lots.cls` |
 | 3 | Humidity alerts | Open-Meteo weather ingested by an SCO Data Integration production (service, process, HTTP operation); damp spells become SCO Issues. **Demo mode** (default) replays real weather lined up with the data's date; **live mode** uses today's forecast | `src/CrunchCo/Humidity` |
-| 4 | Warehouse dashboard | 6 cubes, 7 SCO KPIs, a one-screen web dashboard with a ranked "Do this first" list, plus the same data as an IRIS BI dashboard | `web/`, `src/CrunchCo/BI/Dashboard.cls` |
+| 4 | Warehouse dashboard | 7 cubes, 8 SCO KPIs, a one-screen web dashboard with a ranked "Do this first" list, plus the same data as an IRIS BI dashboard | `web/`, `src/CrunchCo/BI/Dashboard.cls` |
 | + | Community idea [DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772) | Production error stats: errors grouped by item and error type, as a cube, an SCO KPI and a dashboard panel | `src/CrunchCo/BI/IntegrationCube.cls` |
 
 ```bash
@@ -27,8 +27,9 @@ open http://localhost:52773/crunchco/index.html      # sign in: superuser / SYS 
 ## Sam's Monday morning (the demo script)
 
 1. **Open the dashboard** (`/crunchco/index.html`). The header says what Sam is looking at: data as of
-   **Fri 11 Dec 2026, 07:00**, weather **demo replay**. Five tiles show the SCO KPIs, each with its definition in plain words:
-   suppliers delivering on time **83%** (1,381 of 1,667 deliveries came by the PO date), stock too old to ship to stores
+   **Fri 11 Dec 2026, 07:00**, weather **demo replay**. Six tiles show the SCO KPIs, each with its definition in plain words:
+   suppliers kept their promise **59.6%** (994 of 1,667 deliveries came by the date the supplier committed), deliveries by
+   our need date **82.8%** (1,381 of 1,667 came by the date our purchase order asked for), stock too old to ship to stores
    **54%** (66,280 of 122,783 units expire before Jan 1; stores need 21 days), **157** late store orders, **27** inbound
    trucks past the date we asked for, and the highest estimated dock humidity over the next 48 h (**77%**, alert at 65%).
 2. **Read "Do this first".** The list is ranked from the KPIs and the open SCO issues, so Sam doesn't have to work out
@@ -36,11 +37,14 @@ open http://localhost:52773/crunchco/index.html      # sign in: superuser / SYS 
    1. Ship 93 overdue store orders ($8,673). They missed the ship date we committed to; pack them first with the lot the FEFO API picks.
    2. Damp air at the docks Sat Dec 12 10:00 to Sun Dec 13 10:00 (est. 77% RH): keep the dock doors shut, move cookies and candy canes away from the doors.
    3. 4 items below minimum stock (worst: Candy Canes, 70 shippable vs 700): the inbound trucks are past their ETA, so check receiving first.
-   4. and 5. Call Prairie Crunch Snacks (60% on time) and Golden Oven Bakery (64%).
-   6. to 8. Pull 5,091 expired units; mark down the 61,189 units that expire before Jan 1; warn stores about 64 late deliveries.
+   4. and 5. Call Golden Oven Bakery (kept 56.5% of its promises, 63.7% came by our need date) and Prairie Crunch
+      Snacks (57.3%, 59.6%): they miss both.
+   6. Ask the other four suppliers for delivery dates they can keep: they kept only 55.6-67% of their promises, but
+      89.5-97.4% still came by the date we needed.
+   7. to 9. Pull 5,091 expired units; mark down the 61,189 units that expire before Jan 1; warn stores about 64 late deliveries.
 3. **Pick the lot to pack.** In "Which lot do we pack?" choose an item: the card shows the lot to take, the next two lots,
    and how many expired or too-soon lots it skipped. The same answer is available to the packing line as a REST call.
-4. **Look at the details.** Supplier bars with the 80% / 90% thresholds, the 48 h dock humidity curve with the 65% line,
+4. **Look at the details.** Supplier bars for both on-time measures with the 80% / 90% thresholds and both by delivery week, the 48 h dock humidity curve with the 65% line,
    stock and expiry per item with inbound ETAs, late store orders, revenue by gift basket, and integration health.
 5. **Weather.** "Refresh weather" runs the humidity integration in the SCO production. "Use live weather" switches to
    today's real Open-Meteo forecast (the stock and order data stay at 11 Dec); "Use demo weather" switches back. Each
@@ -50,20 +54,65 @@ open http://localhost:52773/crunchco/index.html      # sign in: superuser / SYS 
 
 ## How each part works
 
-### 1. Supplier on-time delivery (cube + KPI)
+### 1. Supplier on-time delivery (cube + two KPIs)
 
-*On time* means: the supply shipment was delivered on or before the **requested delivery date of its purchase order**
-(the earliest one when a shipment carries several POs; the shipment's own requested date if no PO has one). We chose the
-PO date because that is the promise the supplier made to us; the carrier's ETA moves with the shipment.
+"On time" has two honest answers in this dataset, because every supply shipment carries two dates: the date our
+purchase order asked for (`RequestedDeliveryDate`) and the date the supplier committed to (`CommittedDeliveryDate`).
+In 958 of the 1,667 delivered shipments the supplier committed to a date *earlier* than the one we asked for. So we
+report both, as two SCO Business KPIs on the same cube, with the definition on screen next to each number:
+
+| Measure | SCO KPI | Definition (compared by day) | Contest data, 1,667 delivered shipments |
+|---------|---------|------------------------------|------------------------------------------|
+| **Kept its promise** (leads) | `SupplierOnTimeDelivery` | delivered on or before the **committed** delivery date | **59.6%** (994) |
+| **Met our need** | `SupplierNeedDateMet` | delivered on or before the **requested** delivery date of its purchase order | **82.8%** (1,381) |
+
+| Supplier | Kept its promise | Met our need |
+|----------|------------------|--------------|
+| North Pole Confections | 55.6% (169 of 304) | 94.4% (287) |
+| Golden Oven Bakery | 56.5% (165 of 292) | 63.7% (186) |
+| Prairie Crunch Snacks | 57.3% (153 of 267) | 59.6% (159) |
+| Ribbon & Box Packaging | 60.2% (162 of 269) | 97.4% (262) |
+| Harvest Hollow Nut Co. | 61.8% (160 of 259) | 92.7% (240) |
+| Cocoa Ridge Chocolatiers | 67.0% (185 of 276) | 89.5% (247) |
+
+By delivery week, promises kept fell from 100% (week 47) to 70%, 58% and 21% (week 50, the week of the snapshot),
+while deliveries by our need date went 98%, 84%, 84%, 72%.
+
+**Which one leads "Do this first", and why.** *Kept its promise* decides who gets a call. Sam plans on what suppliers
+commit to: the committed date is what he books dock slots, receiving crews and store baskets against, so a missed
+commitment breaks his plan even when the goods still arrive before our own deadline. It is also the common definition of
+supplier on-time delivery (against the confirmed date), and the one the supplier controls. *Met our need* says how much a miss hurt, so it
+sets how urgent the call is:
+
+- below 80% on both (Golden Oven Bakery, Prairie Crunch Snacks): one call each, near the top of the list, with the
+  number of their shipments on the road that will miss the new promise;
+- below 80% on promises only (the other four): one entry, "ask for delivery dates they can keep", and plan their dock
+  slots on our requested date until their promises improve.
+
+**How it is built.**
 
 - Cube `CrunchCoSupplierDelivery` (one fact per supply shipment): dimensions supplier, arrival (Delivered / In transit),
-  OTD status (On time / Late / In transit - late / In transit - on track), carrier and delivery week; measures
-  `%COUNT`, `daysLate`, `lateShipments`; a detail listing of shipments.
-- SCO KPI **`SupplierOnTimeDelivery`**: percentage, `[otd] = On time` over `[arrival] = Delivered`, breakdowns by supplier,
-  carrier and week; watch below 90%, act below 80%. Result: 83% overall (1,381 of 1,667), Golden Oven Bakery 64%,
-  Prairie Crunch Snacks 60%, everyone else 89-97%.
-- SCO issue KPI **`InboundShipmentsLate`**: shipments still on the road with an ETA after the requested date. SCO
+  `promise` (Kept / Missed / In transit - will miss / In transit - on track), `otd` (met our need: On time / Late /
+  In transit - late / In transit - on track), carrier and delivery week; measures `%COUNT`, `missedPromises`,
+  `daysLateVsCommitted`, `lateShipments`, `daysLate`; a detail listing of shipments with both dates.
+- Cube `CrunchCoSupplierDelivered` inherits all of that and keeps only delivered shipments. The two percentage KPIs use
+  it, because a percentage KPI breakdown in SCO 2026.1-1.7.3 fails with HTTP 500 `<DIVIDE>` when one member of the
+  breakdown has no delivered shipment (the empty delivery week of the shipments still in transit).
+- SCO KPIs **`SupplierOnTimeDelivery`** (`[promise] = Kept` over `[arrival] = Delivered`) and **`SupplierNeedDateMet`**
+  (`[otd] = On time` over `[arrival] = Delivered`): percentage, breakdowns `supplier`, `carrier` and `week`, watch below
+  90%, act below 80%. SCO rounds the value (60 and 83); the dashboard shows one decimal from SCO's own counts
+  (`details.rawValue` / `details.baseValue`).
+- SCO issue KPI **`InboundShipmentsLate`**: shipments still on the road with an ETA after the date we asked for. SCO
   creates one issue per shipment (27).
+- The IRIS BI dashboard has both percentages by supplier and by delivery week.
+
+```bash
+curl -u superuser:SYS 'http://localhost:52773/api/SC/scbi/v1/kpi/values/SupplierOnTimeDelivery?expandDimension=supplier'
+curl -u superuser:SYS 'http://localhost:52773/api/SC/scbi/v1/kpi/values/SupplierNeedDateMet?expandDimension=week'
+```
+
+Until 19 December `SupplierOnTimeDelivery` measured against the requested date (82.8%); that measure is now
+`SupplierNeedDateMet`, and the installer updates an existing definition in place.
 
 ### 2. Next-expiring lot REST API (FEFO)
 
@@ -158,7 +207,7 @@ The weather logic (parsing, dew point to dock RH, spell detection) is **Embedded
 | % inventory expiring (expired or expires within 21 days, so it can't ship) | `ExpiringInventoryPct` (watch 10%, act 25%) | `CrunchCoInventory` |
 | # late store orders (committed ship date passed and not shipped, or in transit past the committed delivery date) | `LateSalesOrders` (issue KPI, one SCO issue per order) | `CrunchCoSalesOrders` |
 | Revenue by gift basket | `RevenueByProduct` | `CrunchCoSalesLines` |
-| Supplier on-time delivery | `SupplierOnTimeDelivery` | `CrunchCoSupplierDelivery` |
+| Supplier on-time delivery: kept its promise, and met our need (two tiles, bars per supplier, both by week) | `SupplierOnTimeDelivery`, `SupplierNeedDateMet` | `CrunchCoSupplierDelivered` (delivered shipments of `CrunchCoSupplierDelivery`) |
 | Dock humidity, next 48 h, and open humidity issues | `WarehouseDampRisk` (watch 65%, act 80%) | `CrunchCoHumidity` |
 | Integration health: production errors by item and error type, last 24 h | `IntegrationErrors` (watch 1, act 5) | `CrunchCoIntegrationEvents` |
 
@@ -259,8 +308,8 @@ first: `zn "%SYS"  zpm "enable -map -namespaces SC"`.)
 1. downloads the contest dataset from the organisers' [setup repository](data/dataset/README.md) (pinned commit, each
    file checked against `SHA256SUMS`) and loads it into `SC_Data` (31k rows, about 1 s; the CSV headers don't match
    the SCO column names, so the loader maps them explicitly)
-2. settings; 3. weather in the current mode (demo by default); 4. builds the 6 cubes and SCO's own cubes; 5. creates
-   or updates the 7 KPIs through SCO's KPI API and reads each value back; 6. generates the KPI issues; 7. adds the
+2. settings; 3. weather in the current mode (demo by default); 4. builds the 7 cubes and SCO's own cubes; 5. creates
+   or updates the 8 KPIs through SCO's KPI API and reads each value back; 6. generates the KPI issues; 7. adds the
    humidity items to the SCO production; 8. imports the IRIS BI pivots and dashboard
 
 ## Tests
@@ -322,7 +371,7 @@ claim them for the bonus; the workarounds are built into the installer.
 
 ```
 src/CrunchCo/API        REST dispatch, FEFO lots, Monday summary, errors
-src/CrunchCo/BI         6 cubes, helper functions, IRIS BI pivots and dashboard
+src/CrunchCo/BI         7 cubes, helper functions, IRIS BI pivots and dashboard
 src/CrunchCo/Humidity   production items, Embedded Python analyzer, issue sync, pipeline
 src/CrunchCo/Setup      installer, dataset loader, demo helpers
 src/CrunchCo/Tests      %UnitTest classes and runner
