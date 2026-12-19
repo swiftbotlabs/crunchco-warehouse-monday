@@ -428,7 +428,7 @@ Bonus claims for the contest, in the organisers' template (Bonus Title | Proof |
 | Docker container usage (2) | `Dockerfile` and `docker-compose.yml` on the SCO Community image 2026.1-1.7.3; launch and warehouse-task commands in [Run it](#run-it) | + |
 | IPM package deployment (2) | `module.xml`; install command and how to check it in [IPM](#ipm-into-an-existing-sco-instance) | + |
 | Implement an InterSystems Community Idea (4) | [DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772), production error stats: see [section 5](#5-community-idea-production-error-stats-dpi-i-772) | + |
-| Find a bug in SCO (up to 3) | <!--BUGS-->Not claimed yet: the 3 bugs we hit were already reported by others (see [Bugs we hit in SCO](#bugs-we-hit-in-sco))<!--/BUGS--> | <!--BUGS_ADDED-->-<!--/BUGS_ADDED--> |
+| Find a bug in SCO (up to 3) | <!--BUGS-->Two new reproducible bugs filed: [#107](https://github.com/intersystems-community/sco-bug-reports/issues/107) (order line uids rewritten on POST, then deleted by PUT) and [#108](https://github.com/intersystems-community/sco-bug-reports/issues/108) (closeissue saves a non-string comment as an object reference). See [Bugs we hit in SCO](#bugs-we-hit-in-sco)<!--/BUGS--> | <!--BUGS_ADDED-->+<!--/BUGS_ADDED--> |
 | Video, 5 min or less (3) | <!--VIDEO-->[Sam's Monday morning, 3:30](https://youtu.be/9ypXEJBi3xI)<!--/VIDEO--> | <!--VIDEO_ADDED-->+<!--/VIDEO_ADDED--> |
 | First article on Developer Community (2) | <!--ARTICLE-->[Five things I learned building on Supply Chain Orchestrator's KPI and Issue APIs](https://community.intersystems.com/post/five-things-i-learned-building-supply-chain-orchestrators-kpi-and-issue-apis)<!--/ARTICLE--> | <!--ARTICLE_ADDED-->+<!--/ARTICLE_ADDED--> |
 | Online demo (2) | <!--DEMO-->not yet<!--/DEMO--> | <!--DEMO_ADDED-->-<!--/DEMO_ADDED--> |
@@ -437,6 +437,17 @@ Bonus claims for the contest, in the organisers' template (Bonus Title | Proof |
 | Second article on Developer Community (1) | Spanish translation of the first article: [Cinco cosas que aprendí construyendo sobre las API de KPI e Issues de Supply Chain Orchestrator](https://es.community.intersystems.com/post/cinco-cosas-que-aprend%C3%AD-construyendo-sobre-las-api-de-kpi-e-issues-de-supply-chain) | + |
 
 ## Bugs we hit in SCO
+
+**New, filed by us (2026-12-19):** each has curl steps, observed and expected results, a working control next to it,
+and the closest existing issues with why it differs.
+- [#107](https://github.com/intersystems-community/sco-bug-reports/issues/107) Data API: `POST /purchaseorders` (also
+  `/salesorders`, `/supplyshipments`) replaces each line's `uid` with `<order uid>-<lineNumber>`; a PUT of the same body
+  then deletes that line and creates a new one, so a supply shipment that points at the first uid dangles.
+- [#108](https://github.com/intersystems-community/sco-bug-reports/issues/108) Issues API: `closeissue` with a non-string
+  `comment` answers "Successfully closed issue" and stores an object reference such as `6354@%Library.DynamicObject` as
+  the resolution note.
+
+**Hit while building, already reported by others (not claimed):**
 
 Each was reproduced on `supplychainorchestrator-community:2026.1-1.7.3`. Steps to reproduce, observed and expected
 results are in [docs/SCO-BUGS.md](docs/SCO-BUGS.md). All three had already been reported in
