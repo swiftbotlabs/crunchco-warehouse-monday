@@ -421,8 +421,9 @@ How it is built:
   `%Native_ClassExecution` resource, which a read-only login must not have. It also fixes two dialect bugs: every
   connection went to `localhost` whatever host the URI named, and with a row limit `ORDER BY` was dropped, so a
   ranked table came back in any order. `bi/check_order.py` checks both fixes and fails with the unpatched code.
-- **`bi/report/`** is the dashboard export (datasets, charts, dashboard; no password), imported when the service first
-  starts. `bi/build_report.py` builds it through Superset's REST API and exports it again.
+- **`bi/report/`** is the dashboard export (datasets, charts, dashboard; no password), imported each time the service
+  starts, with the connection set from `BI_PASSWORD` and the IRIS host. `bi/build_report.py` builds it through
+  Superset's REST API and exports it again.
 
 `CrunchCo.Tests.BI` checks the views against the dashboard's own model (totals, every supplier's numbers, the ranking
 with its units and dollars), and `tests/e2e/bi_dashboard_e2e.py` signs in to Superset in a real browser, compares the
