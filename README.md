@@ -200,6 +200,11 @@ it and log genuine socket errors and fallbacks. `WeatherFeedOutage(0)` restores 
 
 ### Docker (recommended)
 
+**Requirements:** Docker with Compose (or Podman with podman-compose) on x86_64 or arm64 (both tested), about 6 GB of
+free disk for the SCO Community image plus the app layer, 1.5 GB of RAM for the container, and free local ports 52773
+and 1972. No sudo is needed beyond what your Docker setup itself needs. The first build pulls the image from
+`containers.intersystems.com` (anonymous pull, no login).
+
 ```bash
 docker compose up -d --build
 docker compose logs -f crunchco         # wait for the IRIS startup to finish (the build already installed everything)
