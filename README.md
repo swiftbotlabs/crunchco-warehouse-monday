@@ -36,7 +36,7 @@ dashboard with a one-line definition.
 | `SupplierNeedDateMet`, **met our need** | on or before the delivery date our purchase order **requested** | **1,381 of 1,667 = 82.8%** |
 
 The gap is in the data: in 958 of the 1,667 deliveries the supplier committed to a date earlier than the one we asked
-for, then missed its own date while still arriving in time for us. "Do this first" ranks supplier calls by the promise
+for, and 522 of those missed the supplier's own date while still arriving in time for us. "Do this first" ranks supplier calls by the promise
 measure, because Sam plans receiving on what suppliers commit to; a supplier that misses both gets its own call
 (Golden Oven Bakery 56.5% / 63.7%, Prairie Crunch Snacks 57.3% / 59.6%), the others get one grouped "give us dates you
 can keep". Evidence: `curl -u superuser:SYS 'http://localhost:52773/api/SC/scbi/v1/kpi/values/SupplierOnTimeDelivery?expandDimension=supplier'`
