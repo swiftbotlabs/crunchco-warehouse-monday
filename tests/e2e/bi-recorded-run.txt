@@ -1,6 +1,6 @@
-# Recorded run of tests/e2e/run_bi.sh, 2026-12-19, against a Superset container built from the working tree (fresh volume)
-# (Superset 127.0.0.1:8915, app 127.0.0.1:8913; PW_CHANNEL=chrome, headless). Unedited output below.
-Warehouse Monday BI e2e: Superset http://127.0.0.1:8915, app http://127.0.0.1:8913 at 2026-12-19 10:53:05Z
+# Recorded run of tests/e2e/run_bi.sh, 2026-12-19, against containers built by podman-compose --profile bi from a clean clone of 0edb67f
+# (app 127.0.0.1:8913, Superset 127.0.0.1:8916, BI_PASSWORD not the default; this VM has no aardvark-dns, so Superset got the IRIS address through BI_IRIS_HOST as in README, Run it; PW_CHANNEL=chrome, headless). Unedited output below.
+Warehouse Monday BI e2e: Superset http://127.0.0.1:8916, app http://127.0.0.1:8913 at 2026-12-19 11:27:22Z
 ok   app: 6 suppliers, 2 'Call' actions, 1 'Ask' action (/crunchco/api/monday)
 ok   Superset login page
 ok   signed in to Superset

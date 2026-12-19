@@ -513,7 +513,7 @@ first: `zn "%SYS"  zpm "enable -map -namespaces SC"`.)
 ## Tests
 
 ```bash
-# unit tests (%UnitTest): 348 assertions, exit code 0 only if all pass (a failed fixture or a test class with no
+# unit tests (%UnitTest): 365 assertions, exit code 0 only if all pass (a failed fixture or a test class with no
 # assertion counts as a failure too)
 docker compose exec crunchco iris session IRIS -U SC '##class(CrunchCo.Tests.Run).Main()'
 # HTTP smoke test of the running container (28 checks; the write-back checks are all refused requests, so it changes nothing)
