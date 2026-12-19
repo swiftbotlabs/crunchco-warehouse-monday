@@ -54,4 +54,8 @@ check 404 "$API/actions/close-issue" 'j["error"]["code"]=="ISSUE_NOT_FOUND"' -u 
 check 409 "$API/actions/draft-po" 'j["error"]["code"]=="NOT_SHORT"' -u "$AUTH" -X POST -H 'Content-Type: application/json' -d '{"item":"PART003"}'
 check 200 "$API/actions/log" 'any(e["target"]=="SMOKE-NO-SUCH-ISSUE" and e["httpStatus"]==404 for e in j["entries"])' -u "$AUTH"
 check 200 "$BASE/crunchco/index.html" ''
+# the read-only login for external BI tools (README section 8) gets nothing over HTTP: not our API, not SCO's
+BI="${BI_USER:-bireader}:${BI_PASSWORD:-bireader}"
+check 403 "$API/monday" 'j["error"]["code"]=="BI_READER_ONLY"' -u "$BI"
+check 403 "$BASE/api/SC/scdata/v1/issues" '' -u "$BI"
 echo "SMOKE PASSED: $pass checks"

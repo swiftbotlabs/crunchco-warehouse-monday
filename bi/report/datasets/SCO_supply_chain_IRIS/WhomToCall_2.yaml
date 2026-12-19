@@ -1,0 +1,214 @@
+table_name: WhomToCall
+main_dttm_col: FirstNeedDate
+currency_code_column: null
+description: Read-only view CrunchCo_BI.WhomToCall in IRIS (SCO data, live)
+default_endpoint: null
+offset: 0
+cache_timeout: null
+catalog: null
+schema: CrunchCo_BI
+sql: null
+params: null
+template_params: null
+filter_select_enabled: true
+fetch_values_predicate: null
+extra: null
+normalize_columns: false
+always_filter_main_dttm: false
+folders: null
+uuid: 90a6d119-b5d8-4f46-b197-ae5b480e2104
+metrics:
+- metric_name: suppliers
+  verbose_name: Suppliers
+  metric_type: null
+  expression: COUNT(*)
+  description: null
+  d3format: ',d'
+  currency: null
+  extra: null
+  warning_text: null
+columns:
+- column_name: ValueOnLateTrucks
+  verbose_name: $ on them (purchase cost)
+  is_dttm: false
+  is_active: true
+  type: NUMERIC(18, 0)
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: ''
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: PastOurNeedDate
+  verbose_name: Of them past our need date
+  is_dttm: false
+  is_active: true
+  type: INTEGER
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: ''
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: NeedPct
+  verbose_name: Met our need %
+  is_dttm: false
+  is_active: true
+  type: NUMERIC(5, 1)
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: ''
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: LateTrucksOnRoad
+  verbose_name: Late trucks on the road
+  is_dttm: false
+  is_active: true
+  type: INTEGER
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: ''
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: KeptPct
+  verbose_name: Kept promise %
+  is_dttm: false
+  is_active: true
+  type: NUMERIC(5, 1)
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: ''
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: Action
+  verbose_name: What to do
+  is_dttm: false
+  is_active: true
+  type: VARCHAR(40)
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: ''
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: UnitsOnLateTrucks
+  verbose_name: Units on them
+  is_dttm: false
+  is_active: true
+  type: INTEGER
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: ''
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: FirstNeedDate
+  verbose_name: First needed
+  is_dttm: false
+  is_active: true
+  type: DATE
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: ''
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: Priority
+  verbose_name: null
+  is_dttm: false
+  is_active: true
+  type: NUMERIC(6, 2)
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: ''
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: CallRank
+  verbose_name: '#'
+  is_dttm: false
+  is_active: true
+  type: BIGINT
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: ''
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: Supplier
+  verbose_name: Supplier
+  is_dttm: false
+  is_active: true
+  type: VARCHAR(256)
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: ''
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: Delivered
+  verbose_name: Deliveries
+  is_dttm: false
+  is_active: true
+  type: INTEGER
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: ''
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: KeptPromise
+  verbose_name: null
+  is_dttm: false
+  is_active: true
+  type: INTEGER
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: ''
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: MetNeed
+  verbose_name: null
+  is_dttm: false
+  is_active: true
+  type: INTEGER
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: ''
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+version: 1.0.0
+database_uuid: 4156df3c-5970-47f6-802b-3b7571370817

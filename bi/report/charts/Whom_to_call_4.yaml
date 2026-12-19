@@ -1,0 +1,56 @@
+slice_name: Whom to call
+description: Every supplier, ranked by the Warehouse Monday call rule (CrunchCo_BI.WhomToCall)
+certified_by: null
+certification_details: null
+viz_type: table
+params:
+  query_mode: raw
+  all_columns:
+  - CallRank
+  - Supplier
+  - Action
+  - LateTrucksOnRoad
+  - PastOurNeedDate
+  - UnitsOnLateTrucks
+  - ValueOnLateTrucks
+  - FirstNeedDate
+  - KeptPct
+  - NeedPct
+  - Delivered
+  order_by_cols:
+  - '["CallRank", true]'
+  row_limit: 100
+  adhoc_filters: []
+  table_timestamp_format: '%a %b %d'
+  include_search: false
+  show_cell_bars: true
+  allow_rearrange_columns: false
+  column_config:
+    ValueOnLateTrucks:
+      d3NumberFormat: $,.0f
+    UnitsOnLateTrucks:
+      d3NumberFormat: ',d'
+    KeptPct:
+      d3NumberFormat: .1f
+    NeedPct:
+      d3NumberFormat: .1f
+  conditional_formatting:
+  - column: PastOurNeedDate
+    operator: '>'
+    targetValue: 0
+    colorScheme: '#E04355'
+  - column: NeedPct
+    operator: <
+    targetValue: 80
+    colorScheme: '#E04355'
+  - column: KeptPct
+    operator: <
+    targetValue: 80
+    colorScheme: '#FCC700'
+  viz_type: table
+  datasource: 2__table
+query_context: null
+cache_timeout: null
+uuid: 7eac2cd8-254e-4f99-a893-bd235e024670
+version: 1.0.0
+dataset_uuid: 90a6d119-b5d8-4f46-b197-ae5b480e2104

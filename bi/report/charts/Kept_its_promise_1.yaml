@@ -1,0 +1,21 @@
+slice_name: Kept its promise
+description: 'SUM(KeptPromise) / SUM(Delivered): SCO KPI SupplierOnTimeDelivery'
+certified_by: null
+certification_details: null
+viz_type: big_number_total
+params:
+  metric: kept_promise
+  adhoc_filters: []
+  header_font_size: 0.4
+  subheader_font_size: 0.2
+  subtitle_font_size: 0.2
+  subheader: delivered by the supplier's date
+  subtitle: delivered by the supplier's date
+  y_axis_format: .1%
+  viz_type: big_number_total
+  datasource: 1__table
+query_context: null
+cache_timeout: null
+uuid: ab8052fc-cf9c-4f10-97f6-0c3feca381d8
+version: 1.0.0
+dataset_uuid: 326b3c47-518d-4429-8ac2-907504f608aa

@@ -1,0 +1,7 @@
+# InterSystems IRIS driver and SQLAlchemy dialect for Superset, pinned by version and SHA-256 (installed with
+# --no-deps: SQLAlchemy itself already ships in the Superset image).
+sqlalchemy-iris==0.19.1 \
+    --hash=sha256:f0099574060eeef5809835f71b069f7241e2337b603236f6db76dbbd9aa42fe7
+intersystems-irispython==5.3.2 \
+    --hash=sha256:d5cb6efc3e2b9651f1c37539a3f69a823e80c32210d11d745cffad1eca4c7995 \
+    --hash=sha256:25663d3cce7b414451a781ffaeb785e8f8439d0275920ffd4f05add2c056abfd

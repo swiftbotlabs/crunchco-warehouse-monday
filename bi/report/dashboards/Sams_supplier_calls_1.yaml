@@ -1,0 +1,282 @@
+dashboard_title: Sam's supplier calls
+description: null
+css: null
+slug: supplier-calls
+certified_by: null
+certification_details: null
+published: true
+uuid: 1c6f612a-01f2-4701-b775-98f4ea21fee1
+position:
+  DASHBOARD_VERSION_KEY: v2
+  ROOT_ID:
+    type: ROOT
+    id: ROOT_ID
+    children:
+    - GRID_ID
+    parents: []
+    meta: {}
+  GRID_ID:
+    type: GRID
+    id: GRID_ID
+    children:
+    - ROW-1
+    - ROW-2
+    - ROW-3
+    - ROW-4
+    parents:
+    - ROOT_ID
+    meta: {}
+  HEADER_ID:
+    id: HEADER_ID
+    type: HEADER
+    meta:
+      text: Sam's supplier calls
+  ROW-1:
+    type: ROW
+    id: ROW-1
+    children:
+    - MARKDOWN-note
+    - CHART-kept
+    - CHART-need
+    - CHART-road
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    meta:
+      background: BACKGROUND_TRANSPARENT
+  MARKDOWN-note:
+    type: MARKDOWN
+    id: MARKDOWN-note
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-1
+    meta:
+      width: 6
+      height: 40
+      code: '### Pick a supplier, see its late deliveries, decide whom to call
+
+
+        **Kept its promise**: delivered by the date the supplier committed to.
+
+        **Met our need**: delivered by the date on our purchase order.
+
+        Same rules and numbers as the SCO KPIs `SupplierOnTimeDelivery` and `SupplierNeedDateMet`
+        and the Warehouse Monday dashboard.
+
+
+        *Whom to call* ranks every supplier by the dashboard''s call rule (both KPIs
+        below their SCO warning
+
+        threshold = call now). The supplier filter narrows the other charts; it leaves
+        the ranking whole.
+
+
+        Data: SCO tables in InterSystems IRIS, read live through the read-only login
+        `bireader`.'
+  CHART-kept:
+    type: CHART
+    id: CHART-kept
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-1
+    meta:
+      chartId: 1
+      uuid: ab8052fc-cf9c-4f10-97f6-0c3feca381d8
+      width: 2
+      height: 40
+      sliceName: Kept its promise
+  CHART-need:
+    type: CHART
+    id: CHART-need
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-1
+    meta:
+      chartId: 2
+      uuid: f61115de-0329-4dbf-80c9-99bd77fdc647
+      width: 2
+      height: 40
+      sliceName: Met our need
+  CHART-road:
+    type: CHART
+    id: CHART-road
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-1
+    meta:
+      chartId: 3
+      uuid: 9e742d72-462f-4879-bf3e-068ffde9f8bc
+      width: 2
+      height: 40
+      sliceName: Late trucks on the road
+  ROW-2:
+    type: ROW
+    id: ROW-2
+    children:
+    - CHART-whom
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    meta:
+      background: BACKGROUND_TRANSPARENT
+  CHART-whom:
+    type: CHART
+    id: CHART-whom
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-2
+    meta:
+      chartId: 4
+      uuid: 7eac2cd8-254e-4f99-a893-bd235e024670
+      width: 12
+      height: 46
+      sliceName: Whom to call
+  ROW-3:
+    type: ROW
+    id: ROW-3
+    children:
+    - CHART-bars
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    meta:
+      background: BACKGROUND_TRANSPARENT
+  CHART-bars:
+    type: CHART
+    id: CHART-bars
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-3
+    meta:
+      chartId: 5
+      uuid: 809f61df-4f71-43e8-b61d-37705ae8e6cc
+      width: 12
+      height: 50
+      sliceName: Late deliveries by supplier, both measures
+  ROW-4:
+    type: ROW
+    id: ROW-4
+    children:
+    - CHART-late
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    meta:
+      background: BACKGROUND_TRANSPARENT
+  CHART-late:
+    type: CHART
+    id: CHART-late
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-4
+    meta:
+      chartId: 6
+      uuid: 63457639-d8db-4c0e-b0f5-cf2a964fb140
+      width: 12
+      height: 100
+      sliceName: Late deliveries
+metadata:
+  native_filter_configuration:
+  - id: NATIVE_FILTER-supplier
+    name: Supplier
+    filterType: filter_select
+    type: NATIVE_FILTER
+    description: 'Pick a supplier: its numbers, late deliveries and trucks'
+    targets:
+    - column:
+        name: Supplier
+      datasetUuid: 326b3c47-518d-4429-8ac2-907504f608aa
+    controlValues:
+      enableEmptyFilter: false
+      defaultToFirstItem: false
+      multiSelect: false
+      searchAllOptions: false
+      inverseSelection: false
+    defaultDataMask:
+      extraFormData: {}
+      filterState: {}
+      ownState: {}
+    cascadeParentIds: []
+    scope:
+      rootPath:
+      - ROOT_ID
+      excluded:
+      - 4
+    chartsInScope:
+    - 1
+    - 2
+    - 3
+    - 5
+    - 6
+    tabsInScope: []
+  - id: NATIVE_FILTER-state
+    name: Delivered or on the road
+    filterType: filter_select
+    type: NATIVE_FILTER
+    description: Delivered shipments, or the ones still in transit
+    targets:
+    - column:
+        name: State
+      datasetUuid: 326b3c47-518d-4429-8ac2-907504f608aa
+    controlValues:
+      enableEmptyFilter: false
+      defaultToFirstItem: false
+      multiSelect: false
+      searchAllOptions: false
+      inverseSelection: false
+    defaultDataMask:
+      extraFormData: {}
+      filterState: {}
+      ownState: {}
+    cascadeParentIds: []
+    scope:
+      rootPath:
+      - ROOT_ID
+      excluded:
+      - 4
+      - 1
+      - 2
+      - 3
+    chartsInScope:
+    - 5
+    - 6
+    tabsInScope: []
+  cross_filters_enabled: true
+  color_scheme: supersetColors
+  refresh_frequency: 0
+  timed_refresh_immune_slices: []
+  expanded_slices: {}
+  label_colors: {}
+  shared_label_colors: []
+  default_filters: '{}'
+  chart_configuration: {}
+  global_chart_configuration:
+    scope:
+      rootPath:
+      - ROOT_ID
+      excluded: []
+    chartsInScope:
+    - 1
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+  map_label_colors: {}
+  color_scheme_domain: []
+theme_uuid: null
+version: 1.0.0

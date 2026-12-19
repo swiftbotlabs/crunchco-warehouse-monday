@@ -1,0 +1,57 @@
+slice_name: Late deliveries
+description: Shipments late against the promise or our need date; in transit first,
+  then the most days late vs need
+certified_by: null
+certification_details: null
+viz_type: table
+params:
+  query_mode: raw
+  all_columns:
+  - Supplier
+  - State
+  - Parts
+  - Units
+  - ValueUSD
+  - Promised
+  - Needed
+  - Arrived
+  - ETA
+  - DaysLateVsPromise
+  - DaysLateVsNeed
+  - Carrier
+  - PurchaseOrder
+  - Shipment
+  order_by_cols:
+  - '["State", false]'
+  - '["DaysLateVsNeed", false]'
+  - '["Needed", true]'
+  row_limit: 1000
+  server_pagination: false
+  page_length: 20
+  include_search: true
+  adhoc_filters:
+  - expressionType: SQL
+    sqlExpression: LateVsPromise = 1 OR LateVsNeed = 1
+    clause: WHERE
+  table_timestamp_format: '%a %b %d'
+  column_config:
+    ValueUSD:
+      d3NumberFormat: $,.0f
+    Units:
+      d3NumberFormat: ',d'
+  conditional_formatting:
+  - column: DaysLateVsNeed
+    operator: '>'
+    targetValue: 0
+    colorScheme: '#E04355'
+  - column: DaysLateVsPromise
+    operator: '>'
+    targetValue: 0
+    colorScheme: '#FCC700'
+  viz_type: table
+  datasource: 1__table
+query_context: null
+cache_timeout: null
+uuid: 63457639-d8db-4c0e-b0f5-cf2a964fb140
+version: 1.0.0
+dataset_uuid: 326b3c47-518d-4429-8ac2-907504f608aa

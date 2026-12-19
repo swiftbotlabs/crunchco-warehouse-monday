@@ -309,6 +309,14 @@ e2e = re.search(r"^E2E PASSED: (\d+) checks$", open(os.path.join(HERE, "e2e", "r
 if not e2e:
     raise SystemExit("FAIL: tests/e2e/recorded-run.txt has no E2E PASSED line")
 CLAIMS.append(("e2e count", "(%s checks, [recorded run](tests/e2e/recorded-run.txt))" % e2e.group(1)))
+bi = re.search(r"^BI E2E PASSED: (\d+) checks$", open(os.path.join(HERE, "e2e", "bi-recorded-run.txt"), encoding="utf-8").read(), re.M)
+if not bi:
+    raise SystemExit("FAIL: tests/e2e/bi-recorded-run.txt has no BI E2E PASSED line")
+CLAIMS += [
+    ("BI e2e count", "(%s checks, [recorded run](tests/e2e/bi-recorded-run.txt))" % bi.group(1)),
+    ("BI top row", "kept its promise **%s%%** and met our need **%s%%**, and **%d** late trucks" % (
+        pct(kept, delivered), pct(met, delivered), sum(s_["willMissPromise"] for s_ in m["suppliers"]))),
+]
 
 # constants: numbers in the checked region that are not data. Each says what it is.
 CONSTANTS = [
@@ -323,6 +331,7 @@ CONSTANTS = [
     (r"\b6 assertions fail\.", "result of the planted control run (BOM quantity left out)"),
     (r"(?:^|\s)[1-7]\. \*\*", "step numbers of the demo script"),
     (r"###? \d\. ", "section numbers"),
+    (r"\(external BI, section 8\)", "section number"),
     (r"\[DPI-I-772\]", "idea id"),
     (r"Sam's Monday morning, \d:\d\d", "video length (YouTube)"),
     (r"#\d\d\d\b", "bug report numbers"),

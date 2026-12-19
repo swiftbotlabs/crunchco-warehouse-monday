@@ -12,6 +12,8 @@ COPY --chown=irisowner:irisowner data ${APP_DIR}/data
 COPY --chown=irisowner:irisowner web ${APP_DIR}/web
 COPY --chown=irisowner:irisowner iris.script /opt/irisbuild/iris.script
 
+# password of the read-only SQL login "bireader" for external BI tools (CrunchCo.Setup.Installer.BIReader)
+ARG BI_PASSWORD=bireader
 RUN iris start IRIS \
  && iris session IRIS < /opt/irisbuild/iris.script \
  && iris stop IRIS quietly

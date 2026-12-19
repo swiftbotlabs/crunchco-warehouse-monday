@@ -1,0 +1,38 @@
+# Recorded run of tests/e2e/run_bi.sh, 2026-12-19, against a Superset container built from the working tree (fresh volume)
+# (Superset 127.0.0.1:8915, app 127.0.0.1:8913; PW_CHANNEL=chrome, headless). Unedited output below.
+Warehouse Monday BI e2e: Superset http://127.0.0.1:8915, app http://127.0.0.1:8913 at 2026-12-19 10:53:05Z
+ok   app: 6 suppliers, 2 'Call' actions, 1 'Ask' action (/crunchco/api/monday)
+ok   Superset login page
+ok   signed in to Superset
+ok   dashboard: every chart finished loading
+ok   dashboard: no chart shows an error
+ok   big numbers ['59.6%', '82.8%', '23'] equal the app's KPIs ['59.6%', '82.8%', '23'] (kept, met need, late trucks)
+ok   'Whom to call' table found
+ok   'Whom to call' lists 6 suppliers
+ok   ranks read 1 to 6 from the top
+ok   the first 2 rows are the app's 'Call' actions in the app's order: ['Golden Oven Bakery', 'Prairie Crunch Snacks']
+ok   Golden Oven Bakery: Call now, 1,760 units, $9,685, as the app's action
+ok   Prairie Crunch Snacks: Call now, 3,460 units, $15,563, as the app's action
+ok   the other 4 rows are the app's 'Ask' group: 7230 units (app 7230), $41746 (app $41745; each row rounded)
+ok   Golden Oven Bakery: 3 late trucks, kept 56.5%, need 63.7%, 292 deliveries, as the app
+ok   Golden Oven Bakery: 'Call now' follows the call rule (Call now when both KPIs are below the SCO warning)
+ok   Prairie Crunch Snacks: 7 late trucks, kept 57.3%, need 59.6%, 267 deliveries, as the app
+ok   Prairie Crunch Snacks: 'Call now' follows the call rule (Call now when both KPIs are below the SCO warning)
+ok   North Pole Confections: 3 late trucks, kept 55.6%, need 94.4%, 304 deliveries, as the app
+ok   North Pole Confections: 'Ask for dates they can keep' follows the call rule (Call now when both KPIs are below the SCO warning)
+ok   Ribbon & Box Packaging: 2 late trucks, kept 60.2%, need 97.4%, 269 deliveries, as the app
+ok   Ribbon & Box Packaging: 'Ask for dates they can keep' follows the call rule (Call now when both KPIs are below the SCO warning)
+ok   Harvest Hollow Nut Co.: 3 late trucks, kept 61.8%, need 92.7%, 259 deliveries, as the app
+ok   Harvest Hollow Nut Co.: 'Ask for dates they can keep' follows the call rule (Call now when both KPIs are below the SCO warning)
+ok   Cocoa Ridge Chocolatiers: 5 late trucks, kept 67.0%, need 89.5%, 276 deliveries, as the app
+ok   Cocoa Ridge Chocolatiers: 'Ask for dates they can keep' follows the call rule (Call now when both KPIs are below the SCO warning)
+ok   'Late deliveries' table found
+ok   'Late deliveries': 839 records, every row on the first page is late vs promise or need
+ok   filter bar: the Supplier list offers Golden Oven Bakery
+ok   after picking Golden Oven Bakery, the big numbers change to ['56.5%', '63.7%', '3']
+ok   filtered dashboard: every chart finished loading
+ok   filtered dashboard: no chart shows an error
+ok   'Late deliveries' now 184 records (was 839), every row is Golden Oven Bakery
+ok   'Whom to call' still ranks all six (the filter leaves it whole)
+ok   no page errors in the browser
+BI E2E PASSED: 34 checks

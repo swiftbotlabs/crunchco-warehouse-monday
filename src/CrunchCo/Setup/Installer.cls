@@ -53,8 +53,16 @@ ClassMethod Run(appDir As %String = "/home/irisowner/crunchco", verbose As %Bool
         do ..Log(verbose, "7/8 Humidity integration in the SCO production")
         $$$ThrowOnError(..InstallProduction())
 
-        do ..Log(verbose, "8/8 IRIS BI dashboard")
+        do ..Log(verbose, "8/8 IRIS BI dashboard, and the read-only SQL login for external BI tools (bireader)")
         $$$ThrowOnError(##class(CrunchCo.BI.Dashboard).Install())
+        // only when a password is given (the Docker build sets one): an IPM install into an existing SCO instance
+        // gets no login with a known password unless its admin asks for one
+        set biPw = $system.Util.GetEnviron("BI_PASSWORD")
+        if biPw '= "" {
+            $$$ThrowOnError(..BIReader(biPw))
+        } else {
+            do ..Log(verbose, "    BI_PASSWORD not set: no bireader login (see README section 8; ##class(CrunchCo.Setup.Installer).BIReader(pw))")
+        }
         do ..Log(verbose, "Done. Open http://localhost:52773/crunchco/index.html")
     } catch ex {
         set sc = ex.AsStatus()
@@ -132,6 +140,40 @@ ClassMethod InstallProduction() As %Status
 ClassMethod Log(verbose As %Boolean, msg As %String)
 {
     write:verbose msg, !
+}
+
+/// SQL login for external BI tools (the Superset report in bi/, or Power BI / Tableau over ODBC/JDBC): user
+/// bireader with role CrunchCoBIReader = READ on the SC databases and SELECT on the two views CrunchCo_BI.SupplierShipment
+/// and CrunchCo_BI.WhomToCall. No other table, no write, no procedure. Run() calls it with the build argument
+/// BI_PASSWORD (docker-compose.yml; default "bireader", local demo only, like superuser / SYS).
+ClassMethod BIReader(pw As %String) As %Status
+{
+    quit:pw="" $$$ERROR($$$GeneralError, "BIReader: a password is required")
+    set sc = ..BIReaderLogin(pw)
+    quit:$$$ISERR(sc) sc
+    set r = ##class(%SQL.Statement).%ExecDirect(, "GRANT SELECT ON CrunchCo_BI.SupplierShipment, CrunchCo_BI.WhomToCall TO CrunchCoBIReader")
+    quit $select(r.%SQLCODE < 0: $$$ERROR($$$GeneralError, "GRANT failed: "_r.%SQLCODE_" "_r.%Message), 1: $$$OK)
+}
+
+/// %SYS part of BIReader: the role and the user (created, or updated when they exist).
+ClassMethod BIReaderLogin(pw As %String) As %Status
+{
+    new $namespace
+    set $namespace = "%SYS"
+    set res = "%DB_SC:R,%DB_SCSECONDARY:R,%DB_ENSLIB:R"
+    if ##class(Security.Roles).Exists("CrunchCoBIReader") {
+        set p("Resources") = res
+        set sc = ##class(Security.Roles).Modify("CrunchCoBIReader", .p)
+    } else {
+        set sc = ##class(Security.Roles).Create("CrunchCoBIReader", "Read-only SQL access to the CrunchCo_BI views for external BI tools", res)
+    }
+    quit:$$$ISERR(sc) sc
+    if ##class(Security.Users).Exists("bireader") {
+        kill p
+        set p("Password") = pw, p("Roles") = "CrunchCoBIReader", p("NameSpace") = "SC", p("Enabled") = 1
+        quit ##class(Security.Users).Modify("bireader", .p)
+    }
+    quit ##class(Security.Users).Create("bireader", "CrunchCoBIReader", pw, "CrunchCo BI reader (read-only SQL)", "SC")
 }
 
 /// %SYS-level setup: the TLS client config used for Open-Meteo and the two web applications.

@@ -1,0 +1,21 @@
+slice_name: Late trucks on the road
+description: Shipments in transit whose ETA is after the committed date
+certified_by: null
+certification_details: null
+viz_type: big_number_total
+params:
+  metric: late_on_road
+  adhoc_filters: []
+  header_font_size: 0.4
+  subheader_font_size: 0.2
+  subtitle_font_size: 0.2
+  subheader: ETA after the promise
+  subtitle: ETA after the promise
+  y_axis_format: ',d'
+  viz_type: big_number_total
+  datasource: 1__table
+query_context: null
+cache_timeout: null
+uuid: 9e742d72-462f-4879-bf3e-068ffde9f8bc
+version: 1.0.0
+dataset_uuid: 326b3c47-518d-4429-8ac2-907504f608aa

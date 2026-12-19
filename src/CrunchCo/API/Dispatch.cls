@@ -110,6 +110,10 @@ ClassMethod Guard(Output raw As %String) As %DynamicObject
 ClassMethod Run(what As %String, arg As %String = "") As %Status [ Private ]
 {
     try {
+        // the read-only login for external BI tools (CrunchCo.Setup.Installer.BIReader) may SELECT the BI views over SQL
+        // and nothing else: refuse it here rather than answer with half a dashboard
+        set r = $listfromstring($roles), r = $select($listfind(r, "CrunchCoBIReader"): $listlength(r) = 1, 1: 0)
+        if r do ##class(CrunchCo.API.Error).Throw("403 Forbidden", "BI_READER_ONLY", "This login is for external BI tools over SQL only.")
         set asOf = $get(%request.Data("asOf", 1)), minDays = $get(%request.Data("minDays", 1))
         if $length(asOf) > 20 || ($length(minDays) > 5) do ##class(CrunchCo.API.Error).Throw("400 Bad Request", "BAD_PARAM", "Parameter too long.")
         if what = "Health" {

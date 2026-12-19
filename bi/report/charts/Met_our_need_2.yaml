@@ -1,0 +1,21 @@
+slice_name: Met our need
+description: 'SUM(MetNeed) / SUM(Delivered): SCO KPI SupplierNeedDateMet'
+certified_by: null
+certification_details: null
+viz_type: big_number_total
+params:
+  metric: met_need
+  adhoc_filters: []
+  header_font_size: 0.4
+  subheader_font_size: 0.2
+  subtitle_font_size: 0.2
+  subheader: delivered by our PO date
+  subtitle: delivered by our PO date
+  y_axis_format: .1%
+  viz_type: big_number_total
+  datasource: 1__table
+query_context: null
+cache_timeout: null
+uuid: f61115de-0329-4dbf-80c9-99bd77fdc647
+version: 1.0.0
+dataset_uuid: 326b3c47-518d-4429-8ac2-907504f608aa

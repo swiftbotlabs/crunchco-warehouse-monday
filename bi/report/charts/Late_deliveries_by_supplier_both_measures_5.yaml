@@ -1,0 +1,34 @@
+slice_name: Late deliveries by supplier, both measures
+description: Deliveries late against the supplier's promise and against our need date
+  (delivered and in transit)
+certified_by: null
+certification_details: null
+viz_type: echarts_timeseries_bar
+params:
+  x_axis: Supplier
+  metrics:
+  - late_vs_promise
+  - late_vs_need
+  groupby: []
+  adhoc_filters: []
+  row_limit: 100
+  orientation: horizontal
+  show_legend: true
+  legendOrientation: top
+  legendType: plain
+  show_value: true
+  rich_tooltip: true
+  x_axis_sort: late_vs_need
+  x_axis_sort_asc: true
+  truncateXAxis: true
+  y_axis_format: ',d'
+  x_axis_title: ''
+  y_axis_title: ''
+  color_scheme: supersetColors
+  viz_type: echarts_timeseries_bar
+  datasource: 1__table
+query_context: null
+cache_timeout: null
+uuid: 809f61df-4f71-43e8-b61d-37705ae8e6cc
+version: 1.0.0
+dataset_uuid: 326b3c47-518d-4429-8ac2-907504f608aa

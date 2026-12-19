@@ -1,6 +1,9 @@
 services:
   crunchco:
-    build: .
+    build:
+      context: .
+      args:
+        BI_PASSWORD: "${BI_PASSWORD:-bireader}"   # password of the read-only SQL login bireader (BI tools)
     image: crunchco-warehouse-monday:latest
     container_name: crunchco
     hostname: crunchco
@@ -12,3 +15,25 @@ services:
     mem_limit: 1500m
     memswap_limit: 2500m
     restart: unless-stopped
+
+  # Optional BI report in Apache Superset, reading SCO data in IRIS through a read-only SQL login:
+  #   docker compose --profile bi up -d --build      then http://localhost:8088 (admin / admin, local demo only)
+  superset:
+    profiles: ["bi"]
+    build: ./bi
+    image: crunchco-warehouse-monday-bi:latest
+    container_name: crunchco-bi
+    depends_on:
+      - crunchco
+    environment:
+      BI_IRIS_URI: "iris://bireader:${BI_PASSWORD:-bireader}@crunchco:1972/SC"
+      BI_ADMIN_PASSWORD: "${BI_ADMIN_PASSWORD:-admin}"
+    ports:
+      - "127.0.0.1:${BI_PORT:-8088}:8088"
+    volumes:
+      - superset_home:/app/superset_home
+    mem_limit: 1g
+    restart: unless-stopped
+
+volumes:
+  superset_home:

@@ -13,3 +13,4 @@ data/dataset/*.csv
 tests/e2e/.venv/
 tests/e2e/out/
 tests/e2e/last-run.txt
+tests/e2e/last-run-bi.txt

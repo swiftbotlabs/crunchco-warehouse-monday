@@ -9,7 +9,7 @@ InterSystems Supply Chain Orchestrator (SCO) and covers all four contest tasks:
 | 1 | Supplier on-time KPI | Two SCO Business KPIs, each by supplier, carrier and week: **kept its promise** `SupplierOnTimeDelivery` (by the supplier's committed date: **59.6%**, 994 of 1,667) and **met our need** `SupplierNeedDateMet` (by the PO requested date: **82.8%**, 1,381 of 1,667), plus issue KPI `InboundShipmentsLate` | `src/CrunchCo/BI`, `kpi/` |
 | 2 | Next-expiring lot API | `GET /crunchco/api/lots/next/{item}`: the in-stock lot that expires next, skipping expired lots and lots that expire within 3 weeks; clear 400/404 errors; unit tests | `src/CrunchCo/API/Lots.cls` |
 | 3 | Humidity alerts | Open-Meteo weather ingested by an SCO Data Integration production (service, process, HTTP operation); damp spells become SCO Issues. **Demo mode** (default) replays real weather lined up with the data's date; **live mode** uses today's forecast | `src/CrunchCo/Humidity` |
-| 4 | Warehouse dashboard | 7 cubes, 8 SCO KPIs, a one-screen web dashboard with a ranked "Do this first" list where every entry says **what waiting costs** (units, dollars from the dataset's own price fields, and the deadline, with the arithmetic one click away) and whose buttons write Sam's decisions back into SCO (close the SCO issue with a note, draft a purchase order for a short part), plus the same data as an IRIS BI dashboard | `web/`, `src/CrunchCo/API/Cost.cls`, `src/CrunchCo/API/Actions.cls`, `src/CrunchCo/BI/Dashboard.cls` |
+| 4 | Warehouse dashboard | 7 cubes, 8 SCO KPIs, a one-screen web dashboard with a ranked "Do this first" list where every entry says **what waiting costs** (units, dollars from the dataset's own price fields, and the deadline, with the arithmetic one click away) and whose buttons write Sam's decisions back into SCO (close the SCO issue with a note, draft a purchase order for a short part), plus the same data as an IRIS BI dashboard, and Sam's supplier calls as an Apache Superset report (external BI, section 8) | `web/`, `src/CrunchCo/API/Cost.cls`, `src/CrunchCo/API/Actions.cls`, `src/CrunchCo/BI/Dashboard.cls`, `bi/` |
 | + | Community idea [DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772) | Production error stats: errors grouped by item and error type, as a cube, an SCO KPI and a dashboard panel | `src/CrunchCo/BI/IntegrationCube.cls` |
 
 ```bash
@@ -77,7 +77,7 @@ The unit tests pin this case and the others ([details](#7-what-waiting-costs)).
 
 **How do I run it?** One command, `docker compose up -d --build`, then open http://localhost:52773/crunchco/index.html
 (superuser / SYS). The build installs everything (dataset, cubes, KPIs, issues, production, dashboards);
-`scripts/smoke.sh` then checks 26 things over HTTP, including both KPI counts and a cost on every entry.
+`scripts/smoke.sh` then checks 28 things over HTTP, including both KPI counts and a cost on every entry.
 On a clean machine with nothing cached, the whole install took **4 min 31 s** from the command to a healthy dashboard:
 79 s to pull the SCO image, 188 s to build and start, 4 s until the health check answered (measured 2026-12-19 with
 `scripts/measure_install.sh --empty-store` on an x86_64 VM with 12 vCPU and 23 GB RAM, podman 5.7.0; the 17 dataset
@@ -380,6 +380,54 @@ the arithmetic by hand (for example 630 x $2.50 = $1,575, and 70 Candy Canes at 
 entry on the contest data, with SQL cross-checks of the totals. Control: with the BOM quantity left out of the demand,
 6 assertions fail.
 
+### 8. External BI: Apache Superset on SCO's data
+
+Sam's supplier question in a BI tool outside SCO: **Apache Superset** (open source) reads SCO's tables in IRIS over SQL
+through a read-only login, and its dashboard *Sam's supplier calls* goes from a supplier to its late deliveries to whom
+to call. It runs as an optional service next to the app: `docker compose --profile bi up -d --build`, then
+http://localhost:8088 (user `admin`, password `admin`).
+
+![Superset: Sam's supplier calls](docs/screenshots/bi-superset-dashboard.png)
+
+- **The top row** has the two supplier KPIs over all deliveries, kept its promise **59.6%** and met our need **82.8%**,
+  and **23** late trucks still on the road: the numbers of the Warehouse Monday dashboard and of SCO's KPI API.
+- **Whom to call** ranks every supplier by the dashboard's call rule. Golden Oven Bakery and Prairie Crunch Snacks come
+  first ("Call now": both KPIs below SCO's warning threshold), with the units and dollars on their late trucks and the
+  first date we needed them; then the suppliers to ask for dates they can keep.
+- **Pick a supplier** in the filter bar: the KPIs, the bars (late against the promise and against our need) and the
+  late-deliveries table narrow to that supplier, one row per shipment with its parts, value, promised, needed and
+  arrival dates, days late against both dates, carrier and purchase order. The ranking stays whole, so Sam can
+  compare before picking up the phone.
+
+![Superset: Golden Oven Bakery picked](docs/screenshots/bi-superset-supplier.png)
+
+How it is built:
+
+- **Two SQL views in IRIS** that any BI tool can read (Power BI and Tableau too, over ODBC or JDBC):
+  `CrunchCo_BI.SupplierShipment`, one row per shipment with `0/1` flags a tool can sum, and `CrunchCo_BI.WhomToCall`,
+  one row per supplier, ranked. They use the same rules as the SCO KPIs and the dashboard (`CrunchCo.BI.Util`,
+  `CrunchCo.BI.SQL`) and read `SC_Data` live.
+- **A read-only login**, `bireader`: role `CrunchCoBIReader` can read the SC databases and `SELECT` the two views,
+  nothing else. Over SQL it is refused on SCO's own tables, on any update and on our audit log, and over HTTP by our
+  API and SCO's (unit and smoke tests). The Docker build creates it with the build argument `BI_PASSWORD` (default
+  `bireader`; like any build argument it is visible in the image history). An IPM install creates it only when
+  `BI_PASSWORD` is set, so an existing SCO instance gets no login with a known password.
+- **`bi/`**: the official `apache/superset:6.1.0` image pinned by digest, with the InterSystems dialect
+  `sqlalchemy-iris==0.19.1` and `intersystems-irispython==5.3.2` installed by hash. Superset has no IRIS support of its
+  own, so `bi/` adds two small files. `iris_engine_spec.py` tells Superset's SQL parser that IRIS writes `SELECT TOP n`
+  as T-SQL does, and gives it IRIS date functions. `iris_sa14.py` fits the dialect to the SQLAlchemy version in
+  Superset and reads the IRIS version with `SELECT $ZVERSION`, because the dialect's own way needs the
+  `%Native_ClassExecution` resource, which a read-only login must not have. It also fixes a dialect bug: with a row
+  limit, `ORDER BY` was dropped, so a ranked table came back in any order. `bi/check_order.py` checks the fix and
+  fails with the unpatched compiler.
+- **`bi/report/`** is the dashboard export (datasets, charts, dashboard; no password), imported when the service first
+  starts. `bi/build_report.py` builds it through Superset's REST API and exports it again.
+
+`CrunchCo.Tests.BI` checks the views against the dashboard's own model (totals, every supplier's numbers, the ranking
+with its units and dollars), and `tests/e2e/bi_dashboard_e2e.py` signs in to Superset in a real browser, compares the
+KPIs and every row of *Whom to call* with the app's API, picks a supplier in the filter bar and checks that the charts
+follow (34 checks, [recorded run](tests/e2e/bi-recorded-run.txt)).
+
 ## Run it
 
 ### Docker (recommended)
@@ -414,6 +462,14 @@ curl -u superuser:SYS -X POST -H 'Content-Type: application/json' -d '{"kpi":"La
 
 With Podman: `podman-compose up -d --build` works the same way.
 
+The external BI report (section 8) is an optional profile. It adds an Apache Superset container (about 1 GB image,
+1 GB RAM limit, port 8088 on `127.0.0.1`) that waits for the app and imports the dashboard on first start:
+
+```bash
+docker compose --profile bi up -d --build   # http://localhost:8088, admin / admin; BI_PORT, BI_ADMIN_PASSWORD, BI_PASSWORD to change
+tests/e2e/run_bi.sh                          # the BI report checked in a real browser against the app's API
+```
+
 ### IPM (into an existing SCO instance)
 
 The app is an IPM module (`module.xml`). In the `SC` namespace of an SCO instance with IPM installed:
@@ -444,15 +500,16 @@ first: `zn "%SYS"  zpm "enable -map -namespaces SC"`.)
    the SCO column names, so the loader maps them explicitly)
 2. settings; 3. weather in the current mode (demo by default); 4. builds the 7 cubes and SCO's own cubes; 5. creates
    or updates the 8 KPIs through SCO's KPI API and reads each value back; 6. generates the KPI issues; 7. adds the
-   humidity items to the SCO production; 8. imports the IRIS BI pivots and dashboard
+   humidity items to the SCO production; 8. imports the IRIS BI pivots and dashboard, and creates the read-only SQL
+   login `bireader` for external BI tools (section 8)
 
 ## Tests
 
 ```bash
-# unit tests (%UnitTest): 276 assertions, exit code 0 only if all pass (a failed fixture or a test class with no
+# unit tests (%UnitTest): 348 assertions, exit code 0 only if all pass (a failed fixture or a test class with no
 # assertion counts as a failure too)
 docker compose exec crunchco iris session IRIS -U SC '##class(CrunchCo.Tests.Run).Main()'
-# HTTP smoke test of the running container (26 checks; the write-back checks are all refused requests, so it changes nothing)
+# HTTP smoke test of the running container (28 checks; the write-back checks are all refused requests, so it changes nothing)
 scripts/smoke.sh
 # every number in the README's data sections (top to "Run it"), re-derived from the running container through the
 # dashboard API, SCO's KPI API and plain SQL; a planted wrong number must make it fail (exit 1)
@@ -460,6 +517,8 @@ python3 tests/readme_numbers.py http://127.0.0.1:52773 && ! python3 tests/readme
 # browser end-to-end test of the write-back path (Playwright): clicks "Done: close the SCO issue" and "Draft PO",
 # checks SCO through its own data API and the audit log, then puts SCO back as it was
 tests/e2e/run.sh http://127.0.0.1:52773
+# browser end-to-end test of the external BI report (Superset, `--profile bi`): its numbers against the app's API
+tests/e2e/run_bi.sh http://127.0.0.1:8088 http://127.0.0.1:52773
 # clean install time (podman, nothing cached; DIR must not exist yet)
 scripts/measure_install.sh --empty-store DIR
 # screenshots (Playwright): python tests/screenshots.py http://127.0.0.1:52773 docs/screenshots
@@ -493,6 +552,14 @@ scripts/measure_install.sh --empty-store DIR
   change nothing. Then it deletes the draft and reopens the issue, which must read back field by field as before.
   Controls: a close that answers "closed" without calling SCO fails the test, and so does one that also fakes a
   perfect reply. Recorded run: `tests/e2e/recorded-run.txt`.
+- `CrunchCo.Tests.BI` checks the SQL views for external BI tools against the dashboard's model: the totals, each
+  supplier's counts and percentages, the call rule, and the *Whom to call* ranking with the units and dollars of each
+  "Call" entry and of the "Ask" group. It also checks that `bireader` may `SELECT` the two views and nothing else. Control: with the "Ask" score raised above "Call now" and negative days late
+  allowed, 9 assertions fail.
+- `tests/e2e/bi_dashboard_e2e.py` checks the Superset dashboard in a real browser against `/crunchco/api/monday`, which
+  is computed by other code than the views. Controls: a "kept its promise" metric that also counts trucks still on the
+  road fails it, and so does the unpatched dialect (ranking out of order). `bi/check_order.py` (run inside the BI
+  container) checks the `ORDER BY` fix. Recorded run: `tests/e2e/bi-recorded-run.txt`.
 
 ## Bonus table
 
@@ -510,7 +577,7 @@ Bonus claims for the contest, in the organisers' template (Bonus Title | Proof |
 | First article on Developer Community (2) | <!--ARTICLE-->[Five things I learned building on Supply Chain Orchestrator's KPI and Issue APIs](https://community.intersystems.com/post/five-things-i-learned-building-supply-chain-orchestrators-kpi-and-issue-apis)<!--/ARTICLE--> | <!--ARTICLE_ADDED-->+<!--/ARTICLE_ADDED--> |
 | Online demo (2) | <!--DEMO-->not yet<!--/DEMO--> | <!--DEMO_ADDED-->-<!--/DEMO_ADDED--> |
 | Complete the survey (1) | <!--SURVEY-->Completed on Dec 19, 2026 ([confirmation](docs/survey-submitted.png))<!--/SURVEY--> | <!--SURVEY_ADDED-->+<!--/SURVEY_ADDED--> |
-| Business Intelligence visualization (3) | Not claimed: the reports are in IRIS BI inside SCO and in our own dashboard, not in Power BI or Tableau | - |
+| Business Intelligence visualization (3) | Apache Superset (external BI) on SCO's data in IRIS: the dashboard *Sam's supplier calls* lets Sam pick a supplier, review its late shipments against both dates, and see whom to call first. `docker compose --profile bi up -d --build`, then http://localhost:8088; see [section 8](#8-external-bi-apache-superset-on-scos-data) | + |
 | Second article on Developer Community (1) | Spanish translation of the first article: [Cinco cosas que aprendí construyendo sobre las API de KPI e Issues de Supply Chain Orchestrator](https://es.community.intersystems.com/post/cinco-cosas-que-aprend%C3%AD-construyendo-sobre-las-api-de-kpi-e-issues-de-supply-chain) | + |
 
 ## Bugs we hit in SCO
@@ -543,13 +610,15 @@ claim them for the bonus; the workarounds are built into the installer.
 ```
 src/CrunchCo/API        REST dispatch, FEFO lots, Monday summary, what waiting costs, write-back actions, errors
 src/CrunchCo/Data       audit log of write-back requests
-src/CrunchCo/BI         7 cubes, helper functions, IRIS BI pivots and dashboard
+src/CrunchCo/BI         7 cubes, helper functions, SQL views for external BI tools, IRIS BI pivots and dashboard
 src/CrunchCo/Humidity   production items, Embedded Python analyzer, issue sync, pipeline
 src/CrunchCo/Setup      installer, dataset loader, demo helpers
 src/CrunchCo/Tests      %UnitTest classes and runner
 kpi/                    SCO KPI definitions (JSON, as sent to the KPI API)
 data/                   contest dataset checksums + fetch notes, and our weather datasets
 web/                    the dashboard (HTML, CSS, JS)
+bi/                     optional Apache Superset service: IRIS dialect fixes, dashboard export, its builder
+tests/e2e/              browser end-to-end tests (write-back, external BI)
 ```
 
 ## Credits and licenses
@@ -559,4 +628,8 @@ web/                    the dashboard (HTML, CSS, JS)
 - Dataset: the contest dataset by InterSystems (MIT, see `data/dataset/LICENSE-dataset`), downloaded at install time.
 - Weather data: [Open-Meteo.com](https://open-meteo.com/), CC BY 4.0 (forecast API and Historical Weather API, which is
   based on ERA5 reanalysis from the Copernicus Climate Change Service).
-- `superuser` / `SYS` are the community image's local demo credentials. Change them before exposing the container anywhere.
+- External BI: [Apache Superset](https://superset.apache.org/) (Apache License 2.0; the official image with the
+  files in `bi/` added), [sqlalchemy-iris](https://pypi.org/project/sqlalchemy-iris/) (MIT) and InterSystems'
+  `intersystems-irispython` driver (InterSystems licence), all pinned.
+- `superuser` / `SYS` are the community image's local demo credentials, and `admin` / `admin` and `bireader` / `bireader`
+  are the BI service's (local ports only). Change them before exposing the containers anywhere.
