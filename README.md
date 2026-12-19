@@ -9,7 +9,7 @@ InterSystems Supply Chain Orchestrator (SCO) and covers all four contest tasks:
 | 1 | Supplier on-time KPI | Two SCO Business KPIs, each by supplier, carrier and week: **kept its promise** `SupplierOnTimeDelivery` (by the supplier's committed date: **59.6%**, 994 of 1,667) and **met our need** `SupplierNeedDateMet` (by the PO requested date: **82.8%**, 1,381 of 1,667), plus issue KPI `InboundShipmentsLate` | `src/CrunchCo/BI`, `kpi/` |
 | 2 | Next-expiring lot API | `GET /crunchco/api/lots/next/{item}`: the in-stock lot that expires next, skipping expired lots and lots that expire within 3 weeks; clear 400/404 errors; unit tests | `src/CrunchCo/API/Lots.cls` |
 | 3 | Humidity alerts | Open-Meteo weather ingested by an SCO Data Integration production (service, process, HTTP operation); damp spells become SCO Issues. **Demo mode** (default) replays real weather lined up with the data's date; **live mode** uses today's forecast | `src/CrunchCo/Humidity` |
-| 4 | Warehouse dashboard | 7 cubes, 8 SCO KPIs, a one-screen web dashboard with a ranked "Do this first" list, plus the same data as an IRIS BI dashboard | `web/`, `src/CrunchCo/BI/Dashboard.cls` |
+| 4 | Warehouse dashboard | 7 cubes, 8 SCO KPIs, a one-screen web dashboard with a ranked "Do this first" list whose buttons write Sam's decisions back into SCO (close the SCO issue with a note, draft a purchase order for a short part), plus the same data as an IRIS BI dashboard | `web/`, `src/CrunchCo/BI/Dashboard.cls`, `src/CrunchCo/API/Actions.cls` |
 | + | Community idea [DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772) | Production error stats: errors grouped by item and error type, as a cube, an SCO KPI and a dashboard panel | `src/CrunchCo/BI/IntegrationCube.cls` |
 
 ```bash
@@ -23,6 +23,33 @@ open http://localhost:52773/crunchco/index.html      # sign in: superuser / SYS 
 ![Warehouse Monday, first screen](docs/screenshots/dashboard-first-screen.png)
 
 ---
+
+## Review questions, answered
+
+**Which supplier on-time number is right, 59.6% or 82.8%?** Both: they answer different questions, so both are SCO
+Business KPIs, each with supplier, carrier and week breakdowns, and both are on the web dashboard and the IRIS BI
+dashboard with a one-line definition.
+
+| SCO KPI | Counts a delivered shipment as on time when it arrived... | Contest data |
+|---------|------------------------------------------------------------|--------------|
+| `SupplierOnTimeDelivery`, **kept its promise** | on or before the delivery date the supplier **committed** to | **994 of 1,667 = 59.6%** |
+| `SupplierNeedDateMet`, **met our need** | on or before the delivery date our purchase order **requested** | **1,381 of 1,667 = 82.8%** |
+
+The gap is in the data: in 958 of the 1,667 deliveries the supplier committed to a date earlier than the one we asked
+for, then missed its own date while still arriving in time for us. "Do this first" ranks supplier calls by the promise
+measure, because Sam plans receiving on what suppliers commit to; a supplier that misses both gets its own call
+(Golden Oven Bakery 56.5% / 63.7%, Prairie Crunch Snacks 57.3% / 59.6%), the others get one grouped "give us dates you
+can keep". Evidence: `curl -u superuser:SYS 'http://localhost:52773/api/SC/scbi/v1/kpi/values/SupplierOnTimeDelivery?expandDimension=supplier'`
+(each value carries `rawValue` and `baseValue`); the unit tests pin 994 and 1,381 of 1,667 through SCO's KPI API, by
+supplier, carrier and week, and again in plain SQL ([details](#1-supplier-on-time-delivery-cube--two-kpis)).
+
+**Does the dashboard change anything in SCO?** Yes. "Close the SCO issue" closes the humidity issue through SCO's own
+`CloseIssue` with Sam's note, and "Draft PO" creates a draft purchase order and its line through SCO's data API classes,
+both after a confirm panel, idempotent, role-checked, CSRF-safe and audited ([details](#6-write-back-sams-decisions-go-into-sco)).
+
+**How do I run it?** One command, `docker compose up -d --build`, then open http://localhost:52773/crunchco/index.html
+(superuser / SYS). The build installs everything (dataset, cubes, KPIs, issues, production, dashboards);
+`scripts/smoke.sh` then checks 25 things over HTTP, including both KPI counts.
 
 ## Sam's Monday morning (the demo script)
 
@@ -42,14 +69,19 @@ open http://localhost:52773/crunchco/index.html      # sign in: superuser / SYS 
    6. Ask the other four suppliers for delivery dates they can keep: they kept only 55.6-67% of their promises, but
       89.5-97.4% still came by the date we needed.
    7. to 9. Pull 5,091 expired units; mark down the 61,189 units that expire before Jan 1; warn stores about 64 late deliveries.
-3. **Pick the lot to pack.** In "Which lot do we pack?" choose an item: the card shows the lot to take, the next two lots,
+3. **Act on it from the list.** On the damp-air entry, **Done: close the SCO issue** closes the humidity issue in SCO
+   with Sam's note; on the stock entry, **Draft PO: 630 x Candy Canes (12 ct)** creates purchase order
+   `CC-DRAFT-PART001-20261211` (status Draft, 630 units, from Cocoa Ridge Chocolatiers, the supplier that keeps its
+   promises best among those we bought Candy Canes from). Each button first shows what will be written; a second
+   click answers "already done" instead of writing twice.
+4. **Pick the lot to pack.** In "Which lot do we pack?" choose an item: the card shows the lot to take, the next two lots,
    and how many expired or too-soon lots it skipped. The same answer is available to the packing line as a REST call.
-4. **Look at the details.** Supplier bars for both on-time measures with the 80% / 90% thresholds and both by delivery week, the 48 h dock humidity curve with the 65% line,
+5. **Look at the details.** Supplier bars for both on-time measures with the 80% / 90% thresholds and both by delivery week, the 48 h dock humidity curve with the 65% line,
    stock and expiry per item with inbound ETAs, late store orders, revenue by gift basket, and integration health.
-5. **Weather.** "Refresh weather" runs the humidity integration in the SCO production. "Use live weather" switches to
+6. **Weather.** "Refresh weather" runs the humidity integration in the SCO production. "Use live weather" switches to
    today's real Open-Meteo forecast (the stock and order data stay at 11 Dec); "Use demo weather" switches back. Each
    switch closes the other mode's humidity issues, so SCO never mixes the two.
-6. **Open SCO itself.** The KPIs are in SCO's KPI API (`/api/SC/scbi/v1/kpi/...`), the late orders, late inbound shipments
+7. **Open SCO itself.** The KPIs are in SCO's KPI API (`/api/SC/scbi/v1/kpi/...`), the late orders, late inbound shipments
    and damp spells are SCO Issues (`SC_Data.Issue`), and the IRIS BI dashboard *CrunchCo/Monday Morning* shows the cubes.
 
 ## How each part works
@@ -313,6 +345,8 @@ curl -u superuser:SYS http://localhost:52773/crunchco/api/lots/next/PART003     
 curl -u superuser:SYS http://localhost:52773/crunchco/api/lots/next/PART003?asOf=2029-01-01   # 404 NO_SHIPPABLE_LOT
 curl -u superuser:SYS -X POST http://localhost:52773/crunchco/api/humidity/refresh?mode=live   # switch to live weather (mode=demo to switch back)
 curl -u superuser:SYS http://localhost:52773/api/SC/scbi/v1/kpi/values/SupplierOnTimeDelivery?expandDimension=supplier
+curl -u superuser:SYS -X POST -H 'Content-Type: application/json' -d '{"item":"PART001"}' \
+     http://localhost:52773/crunchco/api/actions/draft-po                              # draft PO in SCO (section 6)
 curl -u superuser:SYS -X POST -H 'Content-Type: application/json' -d '{"kpi":"LateSalesOrders"}' \
      http://localhost:52773/api/SC/scbi/v1/kpiissues
 ```
@@ -341,8 +375,9 @@ first: `zn "%SYS"  zpm "enable -map -namespaces SC"`.)
 
 `do ##class(CrunchCo.Setup.Installer).Run("<appDir>")` is idempotent:
 
-0. web apps `/crunchco` (static page) and `/crunchco/api` (REST, password login); TLS config for Open-Meteo; enables
-   Analytics on `/csp/sc` (it ships disabled, so IRIS BI returns 403)
+0. web apps `/crunchco` (static page) and `/crunchco/api` (REST, password login); the resource `CrunchCo_Actions` and
+   role `CrunchCoWarehouseLead` for write-back; TLS config for Open-Meteo; enables Analytics on `/csp/sc` (it ships
+   disabled, so IRIS BI returns 403)
 1. downloads the contest dataset from the organisers' [setup repository](data/dataset/README.md) (pinned commit, each
    file checked against `SHA256SUMS`) and loads it into `SC_Data` (31k rows, about 1 s; the CSV headers don't match
    the SCO column names, so the loader maps them explicitly)
@@ -353,9 +388,10 @@ first: `zn "%SYS"  zpm "enable -map -namespaces SC"`.)
 ## Tests
 
 ```bash
-# unit tests (%UnitTest): 109 assertions, exit code 0 only if all pass
+# unit tests (%UnitTest): 208 assertions, exit code 0 only if all pass (a failed fixture or a test class with no
+# assertion counts as a failure too)
 docker compose exec crunchco iris session IRIS -U SC '##class(CrunchCo.Tests.Run).Main()'
-# HTTP smoke test of the running container (15 checks)
+# HTTP smoke test of the running container (25 checks; the write-back checks are all refused requests, so it changes nothing)
 scripts/smoke.sh
 # screenshots (Playwright): python tests/screenshots.py http://127.0.0.1:52773 docs/screenshots
 ```
@@ -371,6 +407,15 @@ scripts/smoke.sh
 - `CrunchCo.Tests.Integration` checks error signatures (numbers, ids and quoted values merge; different errors stay apart)
   and that 3 errors of one type in the last 24 h become one group of 3 in the API, the cube and the KPI, while info lines
   and older errors are left out.
+- `CrunchCo.Tests.Suppliers` pins both supplier KPIs through SCO's KPI API (994 and 1,381 of 1,667; per supplier, e.g.
+  Golden Oven Bakery 165 and 186 of 292; carrier and week bases add up to 1,667), cross-checks them in plain SQL, tests
+  the promise and need rules on edge cases, and checks the supplier call list. Control: with the old requested-date
+  condition planted in `SupplierOnTimeDelivery`, 13 assertions fail.
+- `CrunchCo.Tests.WriteBack` uses its own SCO issue and its own part (below minimum, bought before from two suppliers):
+  every refusal code, a close at the 400-character note limit, a repeat that answers `alreadyClosed` without changing the
+  note, the draft quantity and supplier choice (control: without the better supplier's history, the other one is chosen),
+  the draft PO and line in `SC_Data`, and a repeat that answers `alreadyDrafted`. `CrunchCo.Tests.Humidity` also checks
+  that a spell closed by a person stays closed on the next refresh.
 
 ## Bonus table
 
@@ -408,7 +453,8 @@ claim them for the bonus; the workarounds are built into the installer.
 ## Project layout
 
 ```
-src/CrunchCo/API        REST dispatch, FEFO lots, Monday summary, errors
+src/CrunchCo/API        REST dispatch, FEFO lots, Monday summary, write-back actions, errors
+src/CrunchCo/Data       audit log of write-back requests
 src/CrunchCo/BI         7 cubes, helper functions, IRIS BI pivots and dashboard
 src/CrunchCo/Humidity   production items, Embedded Python analyzer, issue sync, pipeline
 src/CrunchCo/Setup      installer, dataset loader, demo helpers
