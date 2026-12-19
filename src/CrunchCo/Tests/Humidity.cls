@@ -181,4 +181,24 @@ Method TestIssueLifeCycle()
     do $$$AssertEquals(issue.status, "open", "left open for someone to check the dock")
 }
 
+/// A spell's issue closed by a person (here through the dashboard's write-back, i.e. SCO's CloseIssue)
+/// stays closed on the next refresh; one our sync closed itself as noLongerValid is reopened (see
+/// TestIssueLifeCycle), so the difference is the resolution type.
+Method TestManualCloseIsRespected()
+{
+    do ##class(CrunchCo.Humidity.Analyzer).StorePayload(..Payload(), ..#LOC, "recorded", "2030-01-01T00:00", 13)
+    set spells = ##class(CrunchCo.Humidity.Analyzer).FindSpells(..#LOC, "2030-01-01 00:00:00", 65, 80, 3)
+    set uid = "HUM-"_..#LOC_"-20300101040000"
+    set r = ##class(CrunchCo.Humidity.Issues).Sync(..#LOC, spells, "2030-01-01 00:00:00", "recorded")
+    do $$$AssertEquals(r.created, 1, "issue raised")
+    set out = ##class(CrunchCo.API.Actions).CloseIssue({"issueId":(uid), "note":"Doors shut, goods moved"})
+    do $$$AssertEquals(out.result, "closed", "closed from the dashboard")
+    set r = ##class(CrunchCo.Humidity.Issues).Sync(..#LOC, spells, "2030-01-01 01:00:00", "recorded")
+    do $$$AssertEquals(r.created, 0, "the next refresh does not raise it again")
+    do $$$AssertEquals(r.handled, 1, "it counts the spell as handled")
+    set issue = ##class(SC.Data.Issue).uidIndexOpen(uid)
+    do $$$AssertEquals(issue.status, "closed", "still closed")
+    do $$$AssertEquals(issue.resolutionType, "manual", "still the person's resolution")
+}
+
 }

@@ -43,5 +43,13 @@ KPI="$BASE/api/SC/scbi/v1/kpi/values"
 check 200 "$KPI/SupplierOnTimeDelivery" 'j["values"][0]["details"]["rawValue"]==994 and j["values"][0]["details"]["baseValue"]==1667' -u "$AUTH"
 check 200 "$KPI/SupplierNeedDateMet" 'j["values"][0]["details"]["rawValue"]==1381 and j["values"][0]["details"]["baseValue"]==1667' -u "$AUTH"
 check 200 "$KPI/SupplierOnTimeDelivery?expandDimension=week" 'sum(v["details"]["rawValue"] for v in j["values"])==994' -u "$AUTH"
+# write-back from "Do this first" (these checks change nothing: every one is refused before SCO is called)
+check 200 "$API/monday" 'any(a.get("act") or a.get("drafts") for a in j["actions"])' -u "$AUTH"
+check 401 "$API/actions/close-issue" '' -X POST -H 'Content-Type: application/json' -d '{"issueId":"X","note":"n"}'
+check 415 "$API/actions/close-issue" 'j["error"]["code"]=="UNSUPPORTED_MEDIA_TYPE"' -u "$AUTH" -X POST -H 'Content-Type: text/plain' -d '{"issueId":"X","note":"n"}'
+check 403 "$API/actions/close-issue" 'j["error"]["code"]=="CROSS_ORIGIN"' -u "$AUTH" -X POST -H 'Content-Type: application/json' -H 'Origin: http://evil.example' -d '{"issueId":"X","note":"n"}'
+check 404 "$API/actions/close-issue" 'j["error"]["code"]=="ISSUE_NOT_FOUND"' -u "$AUTH" -X POST -H 'Content-Type: application/json' -d '{"issueId":"SMOKE-NO-SUCH-ISSUE","note":"smoke test"}'
+check 409 "$API/actions/draft-po" 'j["error"]["code"]=="NOT_SHORT"' -u "$AUTH" -X POST -H 'Content-Type: application/json' -d '{"item":"PART003"}'
+check 200 "$API/actions/log" 'any(e["target"]=="SMOKE-NO-SUCH-ISSUE" and e["httpStatus"]==404 for e in j["entries"])' -u "$AUTH"
 check 200 "$BASE/crunchco/index.html" ''
 echo "SMOKE PASSED: $pass checks"

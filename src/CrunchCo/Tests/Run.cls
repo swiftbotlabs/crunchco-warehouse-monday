@@ -3,7 +3,7 @@
 Class CrunchCo.Tests.Run
 {
 
-Parameter CASES = "CrunchCo.Tests.Lots,CrunchCo.Tests.Humidity,CrunchCo.Tests.Integration,CrunchCo.Tests.Suppliers";
+Parameter CASES = "CrunchCo.Tests.Lots,CrunchCo.Tests.Humidity,CrunchCo.Tests.Integration,CrunchCo.Tests.Suppliers,CrunchCo.Tests.WriteBack";
 
 /// Returns the number of failed assertions (or errors); -1 if no assertion ran.
 ClassMethod All() As %Integer
@@ -22,6 +22,12 @@ ClassMethod All() As %Integer
         // a method that throws is recorded as an error on the method, not as an assertion
         set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM %UnitTest_Result.TestMethod m WHERE m.TestCase->TestSuite->TestInstance = ? AND m.Status = 0", id)
         if rs.%Next() set failed = failed + rs.n
+        // a failed OnBeforeAllTests (fixture) is recorded on the test case only, and no method runs
+        set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM %UnitTest_Result.TestCase c WHERE c.TestSuite->TestInstance = ? AND c.Status = 0 AND NOT EXISTS (SELECT 1 FROM %UnitTest_Result.TestMethod m WHERE m.TestCase = c.ID)", id)
+        if rs.%Next() && rs.n { set failed = failed + rs.n  write !, "FAILED: ", case, " (test case error, e.g. its fixture)", ! }
+        // a case that ran no assertion at all is a failure too
+        set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM %UnitTest_Result.TestAssert a WHERE a.TestMethod->TestCase->TestSuite->TestInstance = ?", id)
+        if rs.%Next() && (rs.n = 0) { set failed = failed + 1  write !, "FAILED: ", case, " ran no assertion", ! }
     }
     write !, "CRUNCHCO TESTS: ", passed, " assertions passed, ", failed, " failed", !
     quit $select(passed = 0: -1, 1: failed)

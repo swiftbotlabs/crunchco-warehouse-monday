@@ -156,12 +156,91 @@
   }
 
   function renderActions(list) {
-    $("actions").innerHTML = list.map(function (a) {
+    $("actions").innerHTML = list.map(function (a, i) {
       return '<li class="action sev' + esc(a.severity) + '"><span class="n">' + esc(a.rank) + "</span>" +
-        '<a href="' + esc(a.link || "#") + '"><div class="area">' + esc(a.area) + '</div><div class="t">' + esc(a.title) + '</div><div class="d">' + esc(a.detail) + "</div>" +
-        (a.items && a.items.length ? "<ul>" + a.items.map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("") + "</ul>" : "") + "</a></li>";
+        '<div class="body"><a href="' + esc(a.link || "#") + '"><div class="area">' + esc(a.area) + '</div><div class="t">' + esc(a.title) + '</div><div class="d">' + esc(a.detail) + "</div>" +
+        (a.items && a.items.length ? "<ul>" + a.items.map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("") + "</ul>" : "") + "</a>" +
+        writeBackHtml(a, i) + "</div></li>";
     }).join("") || '<li class="hint">Nothing urgent. Enjoy the coffee.</li>';
+    window.__actions = list;
   }
+
+  /* ---------- write-back: decisions go into SCO through SCO's own APIs ---------- */
+  function writeBackHtml(a, i) {
+    var h = "";
+    if (a.act && a.act.kind === "closeIssue") {
+      h += '<button type="button" class="btn small" data-wb="close" data-a="' + i + '">' + esc(a.act.label) + "</button>";
+    }
+    (a.drafts || []).forEach(function (d, j) {
+      if (d.existing) {
+        h += '<div class="done">Draft PO <code>' + esc(d.existing.uid) + "</code> is in SCO: " + esc(fmt(d.existing.quantity)) + " &times; " + esc(d.name) +
+          " from " + esc(d.existing.supplier) + ", for " + esc(day(d.existing.requestedDelivery)) + "</div>";
+      } else {
+        h += '<button type="button" class="btn small ghost" data-wb="draft" data-a="' + i + '" data-d="' + j + '">Draft PO: ' + esc(fmt(d.quantity)) + " &times; " + esc(d.name) + "</button>";
+      }
+    });
+    return h ? '<div class="wb" id="wb' + i + '">' + h + '<div class="wb-panel" hidden></div></div>' : "";
+  }
+
+  function confirmPanel(box, text, note, okLabel, onOk) {
+    var panel = box.querySelector(".wb-panel");
+    panel.innerHTML = '<p class="wb-text">' + text + "</p>" +
+      (note !== null ? '<label class="wb-label">Resolution note (saved in SCO)<textarea maxlength="400" rows="2">' + esc(note) + "</textarea></label>" : "") +
+      '<div class="wb-buttons"><button type="button" class="btn small" data-ok>' + esc(okLabel) + '</button> <button type="button" class="btn small ghost" data-cancel>Cancel</button></div>' +
+      '<p class="wb-msg" role="status" aria-live="polite"></p>';
+    panel.hidden = false;
+    panel.querySelector("[data-cancel]").onclick = function () { panel.hidden = true; panel.innerHTML = ""; };
+    panel.querySelector("[data-ok]").onclick = function () {
+      var ta = panel.querySelector("textarea");
+      var ok = panel.querySelector("[data-ok]");
+      ok.disabled = true; ok.textContent = "Writing to SCO\u2026";
+      onOk(ta ? ta.value.trim() : null, panel.querySelector(".wb-msg"), ok);
+    };
+    var focus = panel.querySelector("textarea") || panel.querySelector("[data-ok]");
+    if (focus) focus.focus();
+  }
+
+  function writeBack(path, body, msg, ok, okText) {
+    api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then(function (r) {
+      if (r.status === 200 || r.status === 201) {
+        msg.className = "wb-msg ok";
+        msg.textContent = okText(r.body);
+        setTimeout(load, 2200);
+      } else {
+        msg.className = "wb-msg err";
+        msg.textContent = (r.body && r.body.error ? r.body.error.message + " (" + r.body.error.code + ")" : "Failed (HTTP " + r.status + ")");
+        ok.disabled = false; ok.textContent = "Try again";
+      }
+    }).catch(function (e) {
+      if (e.message !== "401") { msg.className = "wb-msg err"; msg.textContent = "Could not reach the API."; ok.disabled = false; ok.textContent = "Try again"; }
+    });
+  }
+
+  $("actions").addEventListener("click", function (ev) {
+    var b = ev.target.closest("button[data-wb]");
+    if (!b) return;
+    var a = (window.__actions || [])[+b.getAttribute("data-a")];
+    if (!a) return;
+    var box = b.closest(".wb");
+    if (b.getAttribute("data-wb") === "close") {
+      confirmPanel(box, "This closes SCO issue <code>" + esc(a.act.issueId) + "</code> in Issue Management, with your note and your user name. It can't be reopened from this page.",
+        a.act.note, "Close the SCO issue", function (note, msg, ok) {
+          if (!note) { msg.className = "wb-msg err"; msg.textContent = "Write a short note first."; ok.disabled = false; ok.textContent = "Close the SCO issue"; return; }
+          writeBack("/actions/close-issue", { issueId: a.act.issueId, note: note }, msg, ok, function (r) {
+            return r.result === "alreadyClosed" ? "It was already closed in SCO." : "Closed in SCO (" + r.issue.resolutionType + "). The list updates in a moment.";
+          });
+        });
+    } else {
+      var d = a.drafts[+b.getAttribute("data-d")];
+      confirmPanel(box, "This creates a <strong>draft</strong> purchase order <code>" + esc(d.uid) + "</code> in SCO: " + esc(fmt(d.quantity)) + " &times; " + esc(d.name) +
+        " (the gap to the minimum, rounded up to 10) from <strong>" + esc(d.supplier) + "</strong>, the supplier that keeps its delivery promises best (" + esc(fmt(d.supplierKeptPct, 1)) + "%), requested for " +
+        esc(day(d.requestedDelivery)) + ", about " + esc(money(d.value)) + ". It stays a draft until a buyer releases it.", null, "Create the draft PO", function (note, msg, ok) {
+          writeBack("/actions/draft-po", { item: d.item }, msg, ok, function (r) {
+            return (r.result === "alreadyDrafted" ? "Already in SCO: " : "Created in SCO: ") + r.purchaseOrder.uid + " (" + r.purchaseOrder.status + ").";
+          });
+        });
+    }
+  });
 
   /* horizontal bar chart with threshold lines */
   function hbars(el, rows, o) {

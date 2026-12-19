@@ -250,6 +250,44 @@ forecast", and Sam cannot tell which. With it, "Weather feed failing" goes to th
 type and count, so he knows the damp-spell list is running on the last good forecast and walks the docks with a
 hygrometer before releasing chocolate lots, instead of trusting an alert list that cannot fire.
 
+### 6. Write-back: Sam's decisions go into SCO
+
+"Do this first" is not read-only. Two of its entries have buttons that change SCO through SCO's own API classes (the
+same code behind SCO's REST endpoints), after a confirm panel that says exactly what will be written:
+
+| Button | What it does in SCO | SCO API used |
+|--------|---------------------|--------------|
+| **Done: close the SCO issue** (damp-air entry) and **Dock checked: close the SCO issue** (after a spell) | closes the humidity issue in Issue Management with Sam's resolution note and user name (`resolutionType` `manual`); the next weather refresh leaves a spell that a person closed alone | `SC.Core.API.KPI.IssueApiImpl.CloseIssue` (`POST /api/SC/scbi/v1/closeissue/{id}`) |
+| **Draft PO: 630 x Candy Canes** (one per item below minimum stock) | creates a purchase order with status `Draft` and one line: the gap to the minimum (rounded up to 10), from the supplier that keeps its delivery promises best among those the item was bought from (the Task 1 KPI), requested after that supplier's usual lead time, `dataSource` "CrunchCo Warehouse Monday" | `SC.Core.API.Data.PurchaseOrderApiImpl.CreatePurchaseOrder` and `PurchaseOrderLineApiImpl.CreatePurchaseOrderLine` (`POST /api/SC/scdata/v1/purchaseorders`, `/purchaseorderlines`) |
+
+```bash
+curl -u superuser:SYS -X POST -H 'Content-Type: application/json' \
+     -d '{"issueId":"HUM-LOC-WARE-001-DEMO-20261212100000","note":"Dock doors kept shut, goods moved away from the doors."}' \
+     http://localhost:52773/crunchco/api/actions/close-issue          # 200 {"result":"closed", ...}; again: "alreadyClosed"
+curl -u superuser:SYS -X POST -H 'Content-Type: application/json' -d '{"item":"PART001"}' \
+     http://localhost:52773/crunchco/api/actions/draft-po             # 201 {"result":"drafted", "purchaseOrder":{"uid":"CC-DRAFT-PART001-20261211", ...}}; again: 200 "alreadyDrafted"
+curl -u superuser:SYS http://localhost:52773/crunchco/api/actions/log # audit trail, newest first
+```
+
+How it is kept safe:
+
+- **Idempotent.** Closing a closed issue answers `alreadyClosed`; the draft PO id is fixed per item and business day
+  (`CC-DRAFT-<item>-<yyyymmdd>`), so a second click answers `alreadyDrafted` and nothing is created twice.
+- **Checked, not trusted.** After each SCO call we read the issue or the order back. SCO's `CloseIssue` answers "Successfully
+  closed" and leaves the issue open when the note is longer than the 512 characters SCO stores, so we cap notes at 400
+  and answer `502 SCO_DID_NOT_CLOSE` if the issue is still open. A purchase order whose line SCO refuses is deleted again.
+- **Who may write.** The user needs `USE` on the IRIS resource `CrunchCo_Actions` (role `CrunchCoWarehouseLead`, created by
+  the installer; `superuser` has it through `%All`). Anyone else gets `403 FORBIDDEN`; reading the dashboard still works.
+- **CSRF-safe.** POST only (`GET` is `405`), body must be `application/json` (`415` otherwise, so a cross-site form
+  cannot send it, and a cross-site script would need a CORS preflight this API never grants), a browser `Origin` or
+  `Sec-Fetch-Site` from another site is refused (`403 CROSS_ORIGIN`). There is no session cookie to ride on: the
+  dashboard sends the credentials itself in an `Authorization` header, the API sets no cookie, and its `401` carries no
+  `WWW-Authenticate`, so the browser never stores the password on its own.
+- **Bounded.** Body at most 4 KB (`413`), ids checked against a strict pattern, notes 1-400 characters without control
+  characters, at most 20 write-backs per user per minute (`429`).
+- **Audited.** Every request, refused ones included, is a row in `CrunchCo_Data.ActionLog` (time, user, action, target,
+  outcome, HTTP status, detail, the request body); the issue itself carries the note and the user name.
+
 ## Run it
 
 ### Docker (recommended)

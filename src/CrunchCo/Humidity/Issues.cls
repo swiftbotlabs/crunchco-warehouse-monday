@@ -19,11 +19,16 @@ Parameter TRIGGER = "CrunchCo Humidity Process";
 /// Returns {"created":n,"updated":n,"closed":n}.
 ClassMethod Sync(locationId As %String, spellsJson As %String, nowTs As %String, source As %String) As %DynamicObject
 {
-    set result = {"created":0, "updated":0, "closed":0}
+    set result = {"created":0, "updated":0, "closed":0, "handled":0}
     set spells = [].%FromJSON(spellsJson)
     set seen = ""
     set iter = spells.%GetIterator()
     while iter.%GetNext(, .spell) {
+        // a person closed this spell's issue (e.g. from "Do this first"): it is handled, don't raise it again
+        if ..FindHandledOverlapping(locationId, spell.start, spell.end, source) '= "" {
+            set result.handled = result.handled + 1
+            continue
+        }
         set issue = ..FindOpenOverlapping(locationId, spell.start, spell.end, source)
         if '$isobject(issue) {
             set uid = "HUM-"_locationId_"-"_$select(##class(CrunchCo.Config).WeatherWorld(source) = "demo": "DEMO-", 1: "")_$translate(spell.start, "-: ", "")
@@ -90,6 +95,22 @@ ClassMethod FindOpenOverlapping(locationId As %String, start As %String, end As 
     }
     quit:'found ""
     quit ##class(SC.Data.Issue).uidIndexOpen(rs.uid)
+}
+
+/// uid of a humidity issue for this location and weather world, overlapping [start, end], that a person
+/// closed (resolutionType "manual", as SCO's CloseIssue API sets it); "" when there is none.
+/// Issues our sync closed itself are "noLongerValid" and may be reopened when the spell comes back.
+ClassMethod FindHandledOverlapping(locationId As %String, start As %String, end As %String, source As %String = "") As %String
+{
+    set world = ##class(CrunchCo.Config).WeatherWorld(source), found = ""
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, issueData FROM SC_Data.Issue WHERE issueCategory = ? AND impactedObjectId = ? AND status = 'closed' AND resolutionType = 'manual'", ..#CATEGORY, locationId)
+    while rs.%Next() {
+        set d = {}
+        try { set d = {}.%FromJSON(rs.issueData) } catch { continue }
+        continue:(##class(CrunchCo.Config).WeatherWorld(d.source) '= world)
+        if ('(d.start ] end)) && ('(start ] d.end)) set found = rs.uid quit
+    }
+    quit found
 }
 
 /// Hours from ts1 to ts2 (ODBC timestamps); negative when ts2 is earlier.

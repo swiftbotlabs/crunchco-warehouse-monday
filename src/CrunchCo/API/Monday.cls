@@ -276,12 +276,14 @@ ClassMethod Actions(m As %DynamicObject) As %DynamicArray
             do list.%Push({"score":(65 + iss.severity), "area":"humidity", "severity":(iss.severity),
                 "title":("Check the dock zone after the damp spell of "_when),
                 "detail":("Estimated "_iss.peakDockRH_"% RH at the docks. Check cookies and candy canes stored near the doors for softness or stickiness, then close SCO issue "_iss.uid_"."),
-                "link":"#humidity"})
+                "link":"#humidity",
+                "act":{"kind":"closeIssue", "issueId":(iss.uid), "label":"Dock checked: close the SCO issue", "note":"Dock zone checked after the damp spell: cookies and candy canes near the doors are fine."}})
         } else {
             do list.%Push({"score":($select(iss.severity >= 3: 100, 1: 85) + iss.urgency), "area":"humidity", "severity":(iss.severity),
                 "title":("Damp air at the docks "_when_" (est. "_iss.peakDockRH_"% RH)"),
                 "detail":("Keep dock doors shut, move cookies and candy canes ("_$fnumber(sens, ",")_" units in stock) away from the doors and run the dehumidifier. SCO issue "_iss.uid_"."),
-                "link":"#humidity"})
+                "link":"#humidity",
+                "act":{"kind":"closeIssue", "issueId":(iss.uid), "label":"Done: close the SCO issue", "note":"Dock doors kept shut, cookies and candy canes moved away from the doors, dehumidifier on."}})
         }
     }
     // 2. overdue store orders
@@ -303,13 +305,24 @@ ClassMethod Actions(m As %DynamicObject) As %DynamicArray
         if ratio < worst set worst = ratio, worstName = row.name
     }
     if short.%Size() {
+        // a draft purchase order per short item, as Actions.DraftPurchaseOrder would create it
+        set drafts = [], existing = ##class(CrunchCo.API.Actions).Drafts(), it = m.inventory.items.%GetIterator()
+        while it.%GetNext(, .row) {
+            continue:'row.belowMin
+            set p = ##class(CrunchCo.API.Actions).DraftProposal(row.item, m)
+            continue:'$isobject(p)
+            set d = {"kind":"draftPO", "item":(row.item), "name":(row.name), "quantity":(p.quantity), "supplier":(p.supplier), "supplierKeptPct":(p.supplierKeptPct), "requestedDelivery":(p.requestedDelivery), "value":(p.value), "uid":(p.uid)}
+            set e = existing.%Get(row.item)
+            if $isobject(e) set d.existing = e
+            do drafts.%Push(d)
+        }
         set items = [], n = short.%Size(), anyOverdue = 0
         for i=0:1:n-1 { set k(short.%Get(i).ratio, i) = short.%Get(i).text  set:short.%Get(i).overdue anyOverdue = 1 }
         set r = "" for { set r = $order(k(r)) quit:r=""  set i = "" for { set i = $order(k(r, i)) quit:i=""  do items.%Push(k(r, i)) } }
         do list.%Push({"score":(80 + $select(worst < 0.25: 5, 1: 0)), "area":"stock", "severity":2,
             "title":(n_" item"_$select(n > 1: "s", 1: "")_" below minimum stock, worst: "_worstName),
             "detail":($select(anyOverdue: "Inbound trucks are past their ETA: check receiving first, then chase the carriers.", 1: "Expedite the inbound shipments.")),
-            "items":(items), "link":"#stock"})
+            "items":(items), "drafts":(drafts), "link":"#stock"})
     }
     // 4. supplier calls (see SupplierActions)
     set it = ..SupplierActions(m).%GetIterator()

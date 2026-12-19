@@ -168,3 +168,18 @@ select { flex: 1; }
 .defs strong { color: var(--ink); font-weight: 600; }
 .tbl.weeks { margin-top: 8px; font-size: 12px; }
 .tbl.weeks td, .tbl.weeks th { padding: 3px 6px; }
+
+/* write-back buttons and their confirm panel */
+.action .body { min-width: 0; }
+.wb { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.btn.small { padding: 4px 10px; font-size: 12.5px; border-radius: 7px; }
+.wb .done { font-size: 12px; color: var(--green); background: var(--green-bg); border-radius: 6px; padding: 3px 8px; }
+.wb-panel { flex-basis: 100%; border: 1px solid var(--line); border-radius: 8px; background: #fff; padding: 10px 12px; font-size: 13px; }
+.wb-panel[hidden] { display: none; }
+.wb-text { margin: 0 0 8px; color: var(--ink); }
+.wb-label { display: block; font-size: 12px; color: var(--ink-2); margin-bottom: 8px; }
+.wb-label textarea { display: block; width: 100%; margin-top: 4px; font: inherit; font-size: 13px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); resize: vertical; }
+.wb-buttons { display: flex; gap: 8px; }
+.wb-msg { margin: 8px 0 0; font-size: 12.5px; min-height: 1em; }
+.wb-msg.ok { color: var(--green); }
+.wb-msg.err { color: var(--red); }

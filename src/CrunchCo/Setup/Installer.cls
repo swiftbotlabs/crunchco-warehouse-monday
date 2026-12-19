@@ -147,6 +147,15 @@ ClassMethod SystemSetup(appDir As %String) As %Status
         set sc = ##class(Security.SSLConfigs).Create("CrunchCoTLS", .p)
         quit:$$$ISERR(sc) sc
     }
+    // write-back from the dashboard needs USE on this resource (superuser has it through %All)
+    if '##class(Security.Resources).Exists("CrunchCo_Actions") {
+        set sc = ##class(Security.Resources).Create("CrunchCo_Actions", "Warehouse Monday: close SCO issues and draft purchase orders", "")
+        quit:$$$ISERR(sc) sc
+    }
+    if '##class(Security.Roles).Exists("CrunchCoWarehouseLead") {
+        set sc = ##class(Security.Roles).Create("CrunchCoWarehouseLead", "Warehouse Monday write-back (close issues, draft purchase orders)", "CrunchCo_Actions:U")
+        quit:$$$ISERR(sc) sc
+    }
     kill p
     set p("NameSpace") = "SC", p("Enabled") = 1, p("DispatchClass") = "CrunchCo.API.Dispatch"
     set p("AutheEnabled") = 32, p("Description") = "CrunchCo Monday Morning REST API", p("MatchRoles") = ""
