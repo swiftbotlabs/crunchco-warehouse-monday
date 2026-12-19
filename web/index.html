@@ -53,6 +53,7 @@
         <section class="card" id="suppliers" aria-labelledby="supTitle">
           <div class="card-h"><h2 id="supTitle">Supplier on-time delivery</h2><span class="hint">SCO KPIs <code>SupplierOnTimeDelivery</code>, <code>SupplierNeedDateMet</code></span></div>
           <p class="defs"><strong>Kept its promise</strong> (solid): delivered on or before the date the supplier committed to. <strong>Met our need</strong> (outline): on or before the date our purchase order asked for. Calls are decided on the first; the second says how much it hurt.</p>
+          <p class="latetrucks" id="lateTrucks"></p>
           <div id="supChart" class="chart"></div>
           <div class="table-wrap"><table id="supWeeks" class="tbl weeks" aria-label="Both measures by delivery week"></table></div>
         </section>
@@ -79,6 +80,15 @@
       </div>
     </div>
   </div>
+
+  <section class="card wide" id="outlook" aria-labelledby="outTitle">
+    <div class="card-h"><h2 id="outTitle">Shortage outlook: open orders waiting on a truck</h2><span class="hint">Open store orders projected against stock on hand + inbound shipments &middot; <code>/crunchco/api/outlook</code></span></div>
+    <p class="defs" id="outLead"></p>
+    <div class="table-wrap"><table id="outSkus" class="tbl" aria-label="SKUs short against open orders"></table></div>
+    <h3 class="subh" id="outOrdersH" hidden>Most urgent orders at risk</h3>
+    <div class="table-wrap"><table id="outOrders" class="tbl" aria-label="Open orders waiting on inbound stock"></table></div>
+  </section>
+
   <footer class="foot">
     Built on InterSystems Supply Chain Orchestrator: data in the SCO data model, Analytics Cubes, Business KPIs, Issue Management and a Data Integration production.
     <a href="/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=CrunchCo/Monday%20Morning.dashboard">IRIS BI dashboard</a>

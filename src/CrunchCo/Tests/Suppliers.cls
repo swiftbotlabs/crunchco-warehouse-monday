@@ -98,6 +98,32 @@ Method TestCallList()
     do:$isobject(grouped) $$$AssertTrue(grouped.items.%Get(0) [ "North Pole Confections", "worst promise-keeper first in that list: "_grouped.items.%Get(0))
 }
 
+/// The two "late truck" counts the dashboard shows reconcile: 27 in transit past the date WE asked for
+/// (header KPI InboundShipmentsLate), 23 past the date the SUPPLIER promised (the whom-to-call count), 19
+/// both. Checked three ways: the live Util rule (Monday.LateTrucks), the SCO cube (the KPI value and the
+/// per-supplier sum), and plain SQL on the source table.
+Method TestLateTrucksReconcile()
+{
+    set lt = ##class(CrunchCo.API.Monday).LateTrucks()
+    do $$$AssertEquals(lt.pastNeedDate, 27, "27 in transit past the date we asked for (our PO requested date)")
+    do $$$AssertEquals(lt.pastPromise, 23, "23 in transit past the date the supplier committed to")
+    do $$$AssertEquals(lt.both, 19, "19 are late by both measures")
+    do $$$AssertEquals(lt.needOnly, 8, "8 late to us but still within the supplier's promise")
+    do $$$AssertEquals(lt.promiseOnly, 4, "4 past the promise but within the date we asked for")
+    do $$$AssertEquals(lt.pastNeedDate, lt.both + lt.needOnly, "27 = 19 both + 8 need-only")
+    do $$$AssertEquals(lt.pastPromise, lt.both + lt.promiseOnly, "23 = 19 both + 4 promise-only")
+    // cross-check against the SCO cube, computed a different way: the header issue KPI and the per-supplier sum
+    do $$$AssertEquals(..Total("InboundShipmentsLate").value, 27, "header KPI InboundShipmentsLate is also 27")
+    set willMiss = 0, it = ##class(CrunchCo.API.Monday).Suppliers().%GetIterator()
+    while it.%GetNext(, .s) { set willMiss = willMiss + s.willMissPromise }
+    do $$$AssertEquals(willMiss, 23, "the per-supplier whom-to-call counts add up to 23")
+    // independent SQL on the source table (dates compared directly)
+    &sql(SELECT COUNT(*) INTO :np FROM SC_Data.SupplyShipment WHERE actualTimeOfArrival IS NULL AND CAST(estimatedTimeOfArrival AS DATE) > CAST(committedTimeOfArrival AS DATE))
+    do $$$AssertEquals(+np, 23, "SQL: 23 in transit with an ETA after the committed date")
+    &sql(SELECT COUNT(*) INTO :nn FROM SC_Data.SupplyShipment s WHERE s.actualTimeOfArrival IS NULL AND CAST(s.estimatedTimeOfArrival AS DATE) > (SELECT MIN(CAST(po.requestedDeliveryDate AS DATE)) FROM SC_Data.SupplyShipmentLine l JOIN SC_Data.PurchaseOrder po ON po.uid = l.purchaseOrderId WHERE l.supplyShipmentId = s.uid))
+    do $$$AssertEquals(+nn, 27, "SQL: 27 in transit with an ETA after the earliest PO requested date")
+}
+
 ClassMethod Total(kpi As %String) As %DynamicObject
 {
     set vals = ##class(CrunchCo.API.Monday).KpiValues(kpi)

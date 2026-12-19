@@ -16,6 +16,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <Route Url="/lots/next/:item" Method="GET" Call="NextLot"/>
   <Route Url="/lots/:item" Method="GET" Call="AllLots"/>
   <Route Url="/monday" Method="GET" Call="Monday"/>
+  <Route Url="/outlook" Method="GET" Call="Outlook"/>
   <Route Url="/humidity/refresh" Method="POST" Call="RefreshHumidity"/>
   <Route Url="/actions/close-issue" Method="POST" Call="ActionCloseIssue"/>
   <Route Url="/actions/draft-po" Method="POST" Call="ActionDraftPO"/>
@@ -47,6 +48,11 @@ ClassMethod AllLots(item As %String) As %Status
 ClassMethod Monday() As %Status
 {
     quit ..Run("Monday")
+}
+
+ClassMethod Outlook() As %Status
+{
+    quit ..Run("Outlook")
 }
 
 ClassMethod RefreshHumidity() As %Status
@@ -126,6 +132,8 @@ ClassMethod Run(what As %String, arg As %String = "") As %Status [ Private ]
             set out = ##class(CrunchCo.API.Lots).AllLots(arg, asOf, minDays)
         } elseif what = "Monday" {
             set out = ##class(CrunchCo.API.Monday).Build()
+        } elseif what = "Outlook" {
+            set out = ##class(CrunchCo.API.Outlook).Build()
         } elseif what = "ActionCloseIssue" {
             set action = "closeIssue", body = ..Guard(.raw), target = body.issueId
             set out = ##class(CrunchCo.API.Actions).CloseIssue(body)

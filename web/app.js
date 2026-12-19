@@ -80,10 +80,20 @@
       render(r.body);
       $("loading").hidden = true;
       $("app").hidden = false;
+      loadOutlook();
     }).catch(function (e) {
       if (e.message !== "401") { $("loading").textContent = "Could not load the dashboard: " + e.message; }
     });
   }
+
+  /* the shortage outlook is its own endpoint (a projection over open orders), fetched after the dashboard
+     so it never blocks the main view; a failure leaves a hint, not a broken page */
+  function loadOutlook() {
+    return api("/outlook").then(function (r) {
+      if (r.status === 200) { renderOutlook(r.body); } else { outlookHint("Outlook unavailable."); }
+    }).catch(function () { outlookHint("Outlook unavailable."); });
+  }
+  function outlookHint(msg) { if ($("outLead")) $("outLead").innerHTML = '<span class="hint">' + esc(msg) + "</span>"; }
 
   /* ---------- rendering ---------- */
   function render(m) {
@@ -101,6 +111,7 @@
     renderKpis(m);
     renderActions(m.actions || []);
     renderSuppliers(m.suppliers || [], kpi(m, "SupplierOnTimeDelivery"), kpi(m, "SupplierNeedDateMet"), m.supplierWeeks || []);
+    renderLateTrucks(m.lateTrucks);
     renderHumidity(h);
     renderStock(m.inventory || {}, m);
     renderOrders(m.lateOrders || {});
@@ -310,6 +321,57 @@
       "<tr><td>Kept its promise</td>" + weeks.map(function (w) { return '<td class="num">' + esc(w.keptPct) + "%</td>"; }).join("") + "</tr>" +
       "<tr><td>Met our need</td>" + weeks.map(function (w) { return '<td class="num">' + esc(w.needPct) + "%</td>"; }).join("") + "</tr>" +
       "<tr><td class=hint>Deliveries</td>" + weeks.map(function (w) { return '<td class="num hint">' + esc(fmt(w.delivered)) + "</td>"; }).join("") + "</tr></tbody>" : "";
+  }
+
+  /* the 23-vs-27 reconciliation: the same in-transit trucks, two dates */
+  function renderLateTrucks(lt) {
+    var el = $("lateTrucks");
+    if (!el) return;
+    if (!lt) { el.innerHTML = ""; return; }
+    el.innerHTML = "<strong>Late trucks, two ways.</strong> " +
+      "<strong>" + fmt(lt.pastNeedDate) + "</strong> are in transit past the date we asked for (our PO date) — the “Inbound arriving late” KPI above. " +
+      "<strong>" + fmt(lt.pastPromise) + "</strong> are past the date the supplier promised — the trucks the calls are about. " +
+      "<strong>" + fmt(lt.both) + "</strong> are both; they differ because the date we asked for and the date the supplier promised are rarely the same day " +
+      "(" + fmt(lt.needOnly) + " late to us but still within the supplier’s promise, " + fmt(lt.promiseOnly) + " past the promise but within our date).";
+  }
+
+  /* shortage outlook: open orders that can't ship from stock on hand, and the truck each waits on */
+  function renderOutlook(d) {
+    var s = d.summary || {}, skus = d.skus || [], orders = d.orders || [];
+    if (!s.ordersWaiting) {
+      $("outLead").innerHTML = "Every open store order can be filled from stock on hand or inbound stock that has already arrived. Nothing is waiting on a truck.";
+      $("outSkus").innerHTML = ""; $("outOrders").innerHTML = ""; $("outOrdersH").hidden = true;
+      return;
+    }
+    $("outLead").innerHTML = "<strong>" + fmt(s.ordersWaiting) + "</strong> open store orders (" + fmt(s.baskets) +
+      " baskets, " + money(s.value) + ") across <strong>" + fmt(s.stores) + "</strong> stores can’t ship from stock on hand: they need " +
+      fmt(s.skus) + " SKUs whose shelves are below the open-order demand. That stock is on inbound trucks — <strong>" +
+      fmt(s.overdueTrucks) + "</strong> of the " + fmt(s.inTransitTrucks) + " in transit are already past their ETA (" +
+      fmt(s.overdueTrucksForShortParts) + " of them carry these SKUs). First shelf runs short " + esc(day(s.firstShortDate)) + ".";
+    // SKU table
+    $("outSkus").innerHTML = "<thead><tr><th>SKU (part)</th><th class=num>On hand</th><th class=num>Open-order demand</th>" +
+      "<th class=num>Orders waiting</th><th>Runs short</th><th>Inbound on the way</th></tr></thead><tbody>" +
+      skus.map(function (k) {
+        var units = (k.inboundTrucks || []).reduce(function (a, t) { return a + (t.units || 0); }, 0);
+        var overdue = (k.inboundTrucks || []).filter(function (t) { return t.late && /past its ETA/.test(t.status); }).length;
+        return "<tr><td><strong>" + esc(k.name) + "</strong></td><td class=num>" + fmt(k.onHand) + "</td><td class=num>" + fmt(k.openOrderDemand) +
+          "</td><td class=num>" + fmt(k.ordersWaiting) + "</td><td>" + esc(day(k.firstShortDate)) + "</td>" +
+          "<td>" + fmt(units) + " units on " + (k.inboundTrucks || []).length + " trucks" +
+          (overdue ? ' <span class="tag red">' + overdue + " past ETA</span>" : "") + "</td></tr>";
+      }).join("") + "</tbody>";
+    // orders table
+    $("outOrdersH").hidden = false;
+    $("outOrders").innerHTML = "<thead><tr><th>Store</th><th>Committed ship</th><th class=num>Baskets</th><th class=num>Value</th>" +
+      "<th>Short of</th><th>Waiting on</th></tr></thead><tbody>" +
+      orders.map(function (o) {
+        var parts = (o.shortParts || []).map(function (p) { return esc(p.name); }).join(", ");
+        var w = (o.shortParts || [])[0] || {};
+        var more = (o.shortParts || []).length > 1 ? " +" + ((o.shortParts || []).length - 1) : "";
+        return "<tr><td>" + esc(o.store) + "</td><td>" + esc(day(o.committedShip)) +
+          (o.overdue ? ' <span class="tag red">overdue</span>' : "") + "</td><td class=num>" + fmt(o.baskets) +
+          "</td><td class=num>" + money(o.value) + "</td><td>" + parts + "</td>" +
+          "<td>" + esc(w.truckStatus || "") + more + "</td></tr>";
+      }).join("") + "</tbody>";
   }
 
   function renderRevenue(rows) {

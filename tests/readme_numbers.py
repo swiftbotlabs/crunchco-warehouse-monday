@@ -112,6 +112,16 @@ hum = m["humidity"]
 iss = hum["openIssues"][0] if hum["openIssues"] else {}
 draft = next(d for d in A["stock"]["drafts"] if d["item"] == worst["item"])
 lot = get("/crunchco/api/lots/next/PART003")
+lt = m["lateTrucks"]                                 # late-truck reconciliation, from the dashboard API
+ol = get("/crunchco/api/outlook")                    # shortage outlook (section 9)
+osum = ol["summary"]
+osku = {s["part"]: s for s in ol["skus"]}
+occ, ogc, ods = osku["PART001"], osku["PART004"], osku["PART008"]   # Candy Canes, Gingerbread Cookies, Dark Chocolate Santas
+
+
+def shortday(iso):
+    d = date.fromisoformat(iso[:10])
+    return d.strftime("%b ") + str(d.day)
 
 # numbers the dashboard does not show: plain SQL on SCO's tables in the same container
 earlier = sql("SELECT COUNT(*) AS n FROM SC_Data.SupplyShipment WHERE actualTimeOfArrival IS NOT NULL AND "
@@ -314,8 +324,39 @@ if not bi:
     raise SystemExit("FAIL: tests/e2e/bi-recorded-run.txt has no BI E2E PASSED line")
 CLAIMS += [
     ("BI e2e count", "(%s checks, [recorded run](tests/e2e/bi-recorded-run.txt))" % bi.group(1)),
-    ("BI top row", "kept its promise **%s%%** and met our need **%s%%**, and **%d** late trucks" % (
-        pct(kept, delivered), pct(met, delivered), sum(s_["willMissPromise"] for s_ in m["suppliers"]))),
+    ("BI top row", "kept its promise **%s%%** and met our need **%s%%**, and the **%d** trucks still on the road that are past the date the supplier promised" % (
+        pct(kept, delivered), pct(met, delivered), lt["pastPromise"])),
+    ("BI header 27", "header\ndashboard also shows **%d** past the date *we* asked for" % lt["pastNeedDate"]),
+]
+
+# late-truck reconciliation (23 vs 27) and the shortage outlook (section 9), re-derived from the running app
+go_n, pc_n, grp_n = nships(go), nships(pc), nships(grp)
+CLAIMS += [
+    ("late q title", "are late — %d or %d?" % (lt["pastNeedDate"], lt["pastPromise"])),
+    ("late q need cell", "the header KPI `InboundShipmentsLate` (\"Inbound arriving late\") | **%d** |" % lt["pastNeedDate"]),
+    ("late q promise cell", "and the Superset report) | **%d** |" % lt["pastPromise"]),
+    ("late q both", "**%d trucks are both.**" % lt["both"]),
+    ("late q split", "**%d** are late to us while still within the supplier's (later) promise, and **%d** broke the promise but still arrive by the date we asked for — so **%d = %d + %d** and **%d = %d + %d**." % (
+        lt["needOnly"], lt["promiseOnly"], lt["pastNeedDate"], lt["both"], lt["needOnly"], lt["pastPromise"], lt["both"], lt["promiseOnly"])),
+    ("whom-to-call note", "(%s + %s + %s = **%d**, the \"whom to call\" measure); the header KPI counts **%d** past the date **we** asked for." % (
+        go_n, pc_n, grp_n, lt["pastPromise"], lt["pastNeedDate"])),
+    ("objection reconcile", "%d trucks are in transit past the date **we** asked for (SCO KPI `InboundShipmentsLate`); %d are past the date the **supplier** promised (the \"whom to call\" count). %d are both: **%d = %d + %d**, **%d = %d + %d**." % (
+        lt["pastNeedDate"], lt["pastPromise"], lt["both"], lt["pastNeedDate"], lt["both"], lt["needOnly"], lt["pastPromise"], lt["both"], lt["promiseOnly"])),
+    ("objection impact", "**%d** open store orders (%d baskets, **%s**) across **all %d stores** can't ship from stock on hand for %d SKUs, and the stock is on **%d** inbound trucks already past their ETA." % (
+        osum["ordersWaiting"], osum["baskets"], usd(osum["value"]), osum["stores"], osum["skus"], osum["overdueTrucks"])),
+    ("tile 23 link", "[%d are also past the supplier's promise]" % lt["pastPromise"]),
+    ("outlook onhand", "| Shippable on hand | %d | %d | %d |" % (occ["onHand"], ogc["onHand"], ods["onHand"])),
+    ("outlook demand", "| Open-order demand | %d | %d | %d |" % (occ["openOrderDemand"], ogc["openOrderDemand"], ods["openOrderDemand"])),
+    ("outlook shortby", "| Short by (from inbound) | %d | %d | %d |" % (occ["unitsFromInbound"], ogc["unitsFromInbound"], ods["unitsFromInbound"])),
+    ("outlook waiting", "| Open orders waiting | %d | %d | %d |" % (occ["ordersWaiting"], ogc["ordersWaiting"], ods["ordersWaiting"])),
+    ("outlook firstshort", "| First shelf runs short | %s | %s | %s |" % (shortday(occ["firstShortDate"]), shortday(ogc["firstShortDate"]), shortday(ods["firstShortDate"]))),
+    ("outlook prose", "**%d open store orders — %d baskets, %s, all %d stores — can't ship from stock on hand**" % (
+        osum["ordersWaiting"], osum["baskets"], usd(osum["value"]), osum["stores"])),
+    ("outlook trucks", "of **%d** inbound shipments in transit, **%d** are already past their ETA, and **%d** of those carry one of the three short parts" % (
+        osum["inTransitTrucks"], osum["overdueTrucks"], osum["overdueTrucksForShortParts"])),
+    ("late q test", "pins %d/%d/%d/%d/%d three ways" % (
+        lt["pastNeedDate"], lt["pastPromise"], lt["both"], lt["needOnly"], lt["promiseOnly"])),
+    ("outlook intro", "The dashboard's \"%d items below minimum stock\" entry answers" % len(short)),
 ]
 
 # constants: numbers in the checked region that are not data. Each says what it is.
@@ -358,6 +399,8 @@ CONSTANTS = [
     (r"Until 19 December|19 December", "date of a change"),
     (r"\b(\d+) x Candy Canes", "draft PO (checked as a claim)"),
     (r"2 trucks are needed|3 of the 7 trucks|9 of the 13 trucks|these 15 lots|40 are already past|7 are due at the store, 11 are already late there", "cost labels (checked as claims)"),
+    (r"entries 4.6", "cross-reference to the whom-to-call dashboard entries 4-6"),
+    (r"[Ss]ection [789]\b|\[Section 9\]", "cross-references to sections 7 (costs), 8 (external BI) and 9 (shortage outlook)"),
 ]
 
 text = open(README, encoding="utf-8").read()

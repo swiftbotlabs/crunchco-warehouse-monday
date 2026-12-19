@@ -39,6 +39,11 @@ check 200 "$API/monday" 'j["humidity"]["mode"] in ("demo","live") and (j["humidi
 check 200 "$API/monday" '"groups" in j["integration"] and any(k["name"]=="IntegrationErrors" for k in j["kpis"])' -u "$AUTH"
 # what waiting costs: every "Do this first" entry has units, a money figure (or an explicit null), a deadline and its arithmetic
 check 200 "$API/monday" 'all(a.get("cost") and "error" not in a["cost"] and a["cost"]["units"]>=0 and len(a["cost"]["math"])>0 and "usd" in a["cost"] for a in j["actions"])' -u "$AUTH"
+# late-truck reconciliation on the dashboard (README "How we count late trucks"): 27=19+8, 23=19+4
+check 200 "$API/monday" 'j["lateTrucks"]=={"pastNeedDate":27,"pastPromise":23,"both":19,"needOnly":8,"promiseOnly":4} and j["lateTrucks"]["pastNeedDate"]==j["lateTrucks"]["both"]+j["lateTrucks"]["needOnly"] and j["lateTrucks"]["pastPromise"]==j["lateTrucks"]["both"]+j["lateTrucks"]["promiseOnly"]' -u "$AUTH"
+# shortage outlook (README section 9): headline totals, and every at-risk order is short and tied to a truck
+check 200 "$API/outlook" 'j["summary"]["ordersWaiting"]==362 and j["summary"]["stores"]==10 and len(j["skus"])==3 and {s["part"] for s in j["skus"]}=={"PART001","PART004","PART008"}' -u "$AUTH"
+check 200 "$API/outlook" 'all(s["openOrderDemand"]>s["onHand"] for s in j["skus"]) and bool(j["orders"]) and all(o["shortParts"] and o["shortParts"][0]["waitingOnTruck"] for o in j["orders"])' -u "$AUTH"
 check 400 "$API/humidity/refresh?mode=bogus" 'j["error"]["code"]=="BAD_MODE"' -u "$AUTH" -X POST
 # supplier on-time delivery, both definitions, through SCO's own KPI API
 KPI="$BASE/api/SC/scbi/v1/kpi/values"
@@ -57,5 +62,6 @@ check 200 "$BASE/crunchco/index.html" ''
 # the read-only login for external BI tools (README section 8) gets nothing over HTTP: not our API, not SCO's
 BI="${BI_USER:-bireader}:${BI_PASSWORD:-bireader}"
 check 403 "$API/monday" 'j["error"]["code"]=="BI_READER_ONLY"' -u "$BI"
+check 403 "$API/outlook" 'j["error"]["code"]=="BI_READER_ONLY"' -u "$BI"
 check 403 "$BASE/api/SC/scdata/v1/issues" '' -u "$BI"
 echo "SMOKE PASSED: $pass checks"

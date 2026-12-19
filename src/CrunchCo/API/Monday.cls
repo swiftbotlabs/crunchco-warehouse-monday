@@ -13,6 +13,7 @@ ClassMethod Build() As %DynamicObject
     do ##class(CrunchCo.BI.Util).RefreshIntegrationCube()
     set out.kpis = ..Kpis()
     set out.suppliers = ..Suppliers()
+    set out.lateTrucks = ..LateTrucks()
     set out.supplierWeeks = ..SupplierWeeks()
     set out.revenue = ..KpiBreakdown("RevenueByProduct", "product")
     set out.lateOrders = ..LateOrders(asOfH)
@@ -125,6 +126,29 @@ ClassMethod ByLabel(rows As %DynamicArray, valueOnly As %Boolean = 0) As %Dynami
     set o = {}, it = rows.%GetIterator()
     while it.%GetNext(, .r) { do o.%Set(r.label, $select(valueOnly: r.value, 1: r)) }
     quit o
+}
+
+/// Reconciles the two "late truck" counts the dashboard shows, from the same in-transit shipments and the
+/// same rules the SCO KPIs use (CrunchCo.BI.Util), computed live so the two definitions can never drift:
+///  pastNeedDate  = ETA after the date WE asked for (the PO requested date). This is the header KPI
+///                  InboundShipmentsLate (cube status "In transit - late", NeedStatus).
+///  pastPromise   = ETA after the date the SUPPLIER committed to. This is the "whom to call" count
+///                  (cube status "In transit - will miss", PromiseStatus; sum of suppliers.willMissPromise).
+///  both / needOnly / promiseOnly split the two: the counts differ because our requested date and the
+///  supplier's committed date are rarely the same day.
+ClassMethod LateTrucks() As %DynamicObject
+{
+    set needLate = 0, promiseMiss = 0, both = 0
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid FROM SC_Data.SupplyShipment WHERE actualTimeOfArrival IS NULL")
+    while rs.%Next() {
+        set u = rs.%Get("uid")
+        set nl = (##class(CrunchCo.BI.Util).ShipmentOTDStatus(u) = "In transit - late")
+        set pm = (##class(CrunchCo.BI.Util).ShipmentPromiseStatus(u) = "In transit - will miss")
+        set:nl needLate = needLate + 1
+        set:pm promiseMiss = promiseMiss + 1
+        set:nl&&pm both = both + 1
+    }
+    quit {"pastNeedDate":(needLate), "pastPromise":(promiseMiss), "both":(both), "needOnly":(needLate - both), "promiseOnly":(promiseMiss - both)}
 }
 
 /// Supplier name -> shipments in transit whose ETA is after the date the supplier committed to

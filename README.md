@@ -11,6 +11,7 @@ InterSystems Supply Chain Orchestrator (SCO) and covers all four contest tasks:
 | 3 | Humidity alerts | Open-Meteo weather ingested by an SCO Data Integration production (service, process, HTTP operation); damp spells become SCO Issues. **Demo mode** (default) replays real weather lined up with the data's date; **live mode** uses today's forecast | `src/CrunchCo/Humidity` |
 | 4 | Warehouse dashboard | 7 cubes, 8 SCO KPIs, a one-screen web dashboard with a ranked "Do this first" list where every entry says **what waiting costs** (units, dollars from the dataset's own price fields, and the deadline, with the arithmetic one click away) and whose buttons write Sam's decisions back into SCO (close the SCO issue with a note, draft a purchase order for a short part), plus the same data as an IRIS BI dashboard, and Sam's supplier calls as an Apache Superset report (external BI, section 8) | `web/`, `src/CrunchCo/API/Cost.cls`, `src/CrunchCo/API/Actions.cls`, `src/CrunchCo/BI/Dashboard.cls`, `bi/` |
 | + | Community idea [DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772) | Production error stats: errors grouped by item and error type, as a cube, an SCO KPI and a dashboard panel | `src/CrunchCo/BI/IntegrationCube.cls` |
+| + | Shortage outlook (depth) | For each late inbound truck, the open store orders it will short: a ranked outlook of which SKUs and stores go short, by when, from live SCO data (section 9) | `src/CrunchCo/API/Outlook.cls`, `GET /crunchco/api/outlook` |
 
 ```bash
 git clone https://gitlab.com/swiftbotlab/crunchco-warehouse-monday.git warehouse-monday && cd warehouse-monday
@@ -48,6 +49,38 @@ can keep". Evidence: `curl -u superuser:SYS 'http://localhost:52773/api/SC/scbi/
 (each value carries `rawValue` and `baseValue`); the unit tests pin 994 and 1,381 of 1,667 through SCO's KPI API, by
 supplier, carrier and week, and again in plain SQL ([details](#1-supplier-on-time-delivery-cube--two-kpis)).
 
+<a name="how-we-count-late-trucks"></a>
+**How many inbound trucks are late — 27 or 23?** Both, and (like the two supplier numbers above) they answer different
+questions. A supply shipment still in transit is counted late two ways:
+
+| Count | A truck in transit is late when its ETA is after... | Where it shows | Contest data |
+|-------|-----------------------------------------------------|----------------|--------------|
+| **past the date we asked for** | the date our purchase order **requested** (our need date) | the header KPI `InboundShipmentsLate` ("Inbound arriving late") | **27** |
+| **past the supplier's promise** | the date the supplier **committed** to | the "whom to call" count (dashboard entries 4–6, and the Superset report) | **23** |
+
+**19 trucks are both.** The two differ because our requested date and the supplier's committed date are rarely the same
+day: **8** are late to us while still within the supplier's (later) promise, and **4** broke the promise but still arrive
+by the date we asked for — so **27 = 19 + 8** and **23 = 19 + 4**. Neither number is wrong; they measure against
+different dates. The dashboard shows the reconciliation in one line under the supplier chart ("Late trucks, two ways"),
+and the API returns it at `/crunchco/api/monday` → `lateTrucks`
+(`{pastNeedDate:27, pastPromise:23, both:19, needOnly:8, promiseOnly:4}`, `CrunchCo.API.Monday.LateTrucks`). The two
+counts, from the same in-transit shipments:
+
+```sql
+-- 23: in transit, ETA after the date the SUPPLIER committed to (the "whom to call" count)
+SELECT COUNT(*) FROM SC_Data.SupplyShipment
+ WHERE actualTimeOfArrival IS NULL AND CAST(estimatedTimeOfArrival AS DATE) > CAST(committedTimeOfArrival AS DATE);
+-- 27: in transit, ETA after the earliest date WE asked for (the SCO issue KPI InboundShipmentsLate)
+SELECT COUNT(*) FROM SC_Data.SupplyShipment s
+ WHERE s.actualTimeOfArrival IS NULL AND CAST(s.estimatedTimeOfArrival AS DATE) >
+   (SELECT MIN(CAST(po.requestedDeliveryDate AS DATE)) FROM SC_Data.SupplyShipmentLine l
+     JOIN SC_Data.PurchaseOrder po ON po.uid = l.purchaseOrderId WHERE l.supplyShipmentId = s.uid);
+```
+
+Test: `CrunchCo.Tests.Suppliers:TestLateTrucksReconcile` pins 27/23/19/8/4 three ways — the live rule
+(`Monday.LateTrucks`), the SCO cube (the KPI value and the per-supplier whom-to-call sum), and the two SQL counts above.
+`tests/readme_numbers.py` re-checks them against the running app.
+
 **Does the dashboard change anything in SCO?** Yes. "Close the SCO issue" closes the humidity issue through SCO's own
 `CloseIssue` with Sam's note, and "Draft PO" creates a draft purchase order and its line through SCO's data API classes,
 both after a confirm panel, idempotent, role-checked, CSRF-safe and audited ([details](#6-write-back-sams-decisions-go-into-sco)).
@@ -69,6 +102,10 @@ are in the dataset: a part's purchase cost is `PurchaseOrderLine.value / quantit
 | 8 | 61,189 units expire before Jan 1 | 20,531 units expire within a week | $91,646 at purchase cost | Sat Dec 12 12:47: the first of these 15 lots expires |
 | 9 | Warn stores about 64 late deliveries | 141 baskets arriving late | $7,369 store order value | today: the next delivery we promised a store falls due, 40 are already past their date |
 
+The "late trucks" in entries 4–6 count shipments in transit whose ETA is past the date the **supplier** promised
+(3 + 7 + 13 = **23**, the "whom to call" measure); the header KPI counts **27** past the date **we** asked for. The two
+reconcile above — [How many inbound trucks are late](#how-we-count-late-trucks).
+
 Worked by hand, entry 3: Candy Canes go into the Gingerbread House Kit Basket (x1, planned 420 in 30 days = 14 a day) and
 the Winter Wonderland Grand Basket (x2, 350 in 30 days = 11.67 a day), so the plan uses 37.33 a day; 70 on hand last
 through Friday and run short on Saturday. That day five baskets need a part that has run short:
@@ -77,13 +114,31 @@ The unit tests pin this case and the others ([details](#7-what-waiting-costs)).
 
 **How do I run it?** One command, `docker compose up -d --build`, then open http://localhost:52773/crunchco/index.html
 (superuser / SYS). The build installs everything (dataset, cubes, KPIs, issues, production, dashboards);
-`scripts/smoke.sh` then checks 28 things over HTTP, including both KPI counts and a cost on every entry.
+`scripts/smoke.sh` then checks 32 things over HTTP, including both KPI counts and a cost on every entry.
 On a clean machine with nothing cached, the whole install took **4 min 31 s** from the command to a healthy dashboard:
 79 s to pull the SCO image, 188 s to build and start, 4 s until the health check answered (measured 2026-12-19 with
 `scripts/measure_install.sh --empty-store` on an x86_64 VM with 12 vCPU and 23 GB RAM, podman 5.7.0; the 17 dataset
 files were already in `data/dataset`, so the build checked their SHA-256 instead of downloading them; record in
 `tests/install-time.txt`). `tests/e2e/run.sh` then clicks both write-back buttons in a real browser and checks the
 result through SCO's own data API (36 checks, [recorded run](tests/e2e/recorded-run.txt)).
+
+## Answers to reviewer objections
+
+Each objection, answered with a file, a number or a test you can run:
+
+| Objection | Answer | Evidence |
+|-----------|--------|----------|
+| "Reconcile the 23-vs-27 late-truck counts." | 27 trucks are in transit past the date **we** asked for (SCO KPI `InboundShipmentsLate`); 23 are past the date the **supplier** promised (the "whom to call" count). 19 are both: **27 = 19 + 8**, **23 = 19 + 4**. Neither is wrong; they measure against different dates, and the dashboard now says so in one line. | [How we count late trucks](#how-we-count-late-trucks) · `CrunchCo.API.Monday.LateTrucks` · test `CrunchCo.Tests.Suppliers:TestLateTrucksReconcile` · `/crunchco/api/monday → lateTrucks` |
+| "Prove the core loop with a PoC a sceptic runs in one command." | `./scripts/poc.sh` reads the dashboard's decision, POSTs the proposed purchase order into SCO through SCO's own API, proves it persisted (audit trail + an idempotent re-POST that comes back `alreadyDrafted`), then closes the humidity issue. Exits non-zero if any step fails. | [One-command PoC](#one-command-poc) (expected output shown) · `scripts/poc.sh` |
+| "Push the impact to the maximum the data allows." | The shortage outlook turns the inbound-late KPI into a bill: **362** open store orders (782 baskets, **$40,342**) across **all 10 stores** can't ship from stock on hand for 3 SKUs, and the stock is on **48** inbound trucks already past their ETA. | [Section 9](#9-shortage-outlook-open-orders-waiting-on-a-truck) · `/crunchco/api/outlook` · tests `CrunchCo.Tests.Outlook` |
+| "Add depth the other entries lack (a shortage outlook / late-truck what-if)." | A new endpoint, KPI panel and projection: for every open store order it walks demand (order → BOM → part) against stock on hand plus each inbound shipment's ETA, and names the orders, SKUs and stores that go short and the truck each waits on. It even separates "below the reorder minimum" (static) from "short against real open orders" — Gingerbread House Kit is the first but not the second. | [Section 9](#9-shortage-outlook-open-orders-waiting-on-a-truck) · `src/CrunchCo/API/Outlook.cls` · test `CrunchCo.Tests.Outlook:TestShortSkus` |
+| "Say what yours shows that theirs can't." | A decide-and-write-PO loop reorders to a threshold. Ours also **closes the loop to the customer**: it ties each late inbound truck to the exact open store orders and stores it will short, by date, from live SCO data — a shortage *outlook*, not just a reorder. And every figure on the page is re-derived from the running system by a test. | Below, and [section 9](#9-shortage-outlook-open-orders-waiting-on-a-truck) |
+| "Is anything invented?" | No. Money comes only from dataset price fields (`PurchaseOrderLine.value/quantity`, `SalesOrderLine.value/quantity`, `SalesOrder.orderValue`); demand from `DemandPlan` and `BOM`. `tests/readme_numbers.py` re-derives every number in this README from the running app and fails on a planted wrong one. | `tests/readme_numbers.py` · section 7 |
+
+**Honestly unclaimed:** the two bonuses we did **not** build are a Power BI / Tableau report (Power BI is Windows-only,
+Tableau needs GUI authoring; we are on Linux) and the InterSystems Dev Cloud online demo (it depends on a pending
+InterSystems invitation). The external-BI bonus is covered instead by a working **Apache Superset** report on the same
+SCO data over SQL (section 8), which the organisers' rubric lists Power BI/Tableau for; we don't claim their names.
 
 ## Sam's Monday morning (the demo script)
 
@@ -92,7 +147,8 @@ result through SCO's own data API (36 checks, [recorded run](tests/e2e/recorded-
    suppliers kept their promise **59.6%** (994 of 1,667 deliveries came by the date the supplier committed), deliveries by
    our need date **82.8%** (1,381 of 1,667 came by the date our purchase order asked for), stock too old to ship to stores
    **54%** (66,280 of 122,783 units expire before Jan 1; stores need 21 days), **157** late store orders, **27** inbound
-   trucks past the date we asked for, and the highest estimated dock humidity over the next 48 h (**77%**, alert at 65%).
+   trucks past the date we asked for ([23 are also past the supplier's promise](#how-we-count-late-trucks)), and the
+   highest estimated dock humidity over the next 48 h (**77%**, alert at 65%).
 2. **Read "Do this first".** The list is ranked from the KPIs and the open SCO issues, so Sam doesn't have to work out
    what matters most. On the contest data in demo mode it says, in order:
    1. Ship 93 overdue store orders ($8,673). They missed the ship date we committed to; pack them first with the lot the FEFO API picks.
@@ -390,8 +446,9 @@ http://localhost:8088 (user `admin`, password `admin`).
 ![Superset: Sam's supplier calls](docs/screenshots/bi-superset-dashboard.png)
 
 - **The top row** has the two supplier KPIs over all deliveries, kept its promise **59.6%** and met our need **82.8%**,
-  and **23** late trucks still on the road: the Warehouse Monday dashboard's numbers (the two KPIs are also what
-  SCO's KPI API returns).
+  and the **23** trucks still on the road that are past the date the supplier promised (the "whom to call" count; the
+  header dashboard also shows **27** past the date *we* asked for — [why the two differ](#how-we-count-late-trucks)).
+  All of these are the Warehouse Monday dashboard's own numbers (the two KPIs are also what SCO's KPI API returns).
 - **Whom to call** ranks every supplier by the dashboard's call rule. Golden Oven Bakery and Prairie Crunch Snacks come
   first ("Call now": both KPIs below SCO's warning threshold), with the units and dollars on their late trucks and the
   first date we needed them; then the suppliers to ask for dates they can keep.
@@ -429,6 +486,45 @@ How it is built:
 with its units and dollars), and `tests/e2e/bi_dashboard_e2e.py` signs in to Superset in a real browser, compares the
 KPIs and every row of *Whom to call* with the app's API, picks a supplier in the filter bar and checks that the charts
 follow (34 checks, [recorded run](tests/e2e/bi-recorded-run.txt)).
+
+### 9. Shortage outlook: open orders waiting on a truck
+
+The dashboard's "4 items below minimum stock" entry answers *are we below a reorder line?* — a static threshold. The
+shortage outlook answers the harder question a warehouse manager actually has on a Monday: **which real customer orders
+will I fail, and which truck is each one waiting on?** It is the one view the other contest entries don't have: it ties
+the inbound-late KPI to the demand it threatens, from live SCO data.
+
+For every open store order (`orderStatus` in `Open`/`PartialShip`) it walks the demand down to parts
+(`SalesOrderLine → BOM → part`), then allocates, part by part, in order of each order's committed ship date:
+first the stock on hand that can still ship (not expired before the cutoff), then each inbound `SupplyShipment` by ETA.
+An order that can't be filled from stock on hand is "waiting on a truck", and the outlook names the truck, its ETA and
+whether it is already overdue. On the contest data:
+
+| | Candy Canes (`PART001`) | Gingerbread Cookies (`PART004`) | Dark Chocolate Santas (`PART008`) |
+|---|---|---|---|
+| Shippable on hand | 70 | 303 | 380 |
+| Open-order demand | 676 | 652 | 888 |
+| Short by (from inbound) | 606 | 349 | 508 |
+| Open orders waiting | 280 | 179 | 130 |
+| First shelf runs short | Dec 9 | Dec 23 | Dec 22 |
+
+Across the three, **362 open store orders — 782 baskets, $40,342, all 10 stores — can't ship from stock on hand**, and
+the stock is on the water: of **110** inbound shipments in transit, **48** are already past their ETA, and **13** of
+those carry one of the three short parts. The outlook ranks the SKUs by units short and the orders by committed ship
+date, and for each order points at the specific truck it waits on.
+
+A deliberate distinction the "below minimum" view misses: **Gingerbread House Kit (`PART005`) is below its reorder
+minimum but is *not* in the outlook** — its open orders are covered by stock on hand. Being below a static minimum and
+failing a real order are different things, and the outlook separates them.
+
+- **KPI / API:** `GET /crunchco/api/outlook` (`src/CrunchCo/API/Outlook.cls`) returns `summary` (the totals above),
+  `skus` (each short part with its on-hand, demand, waiting orders, stores and inbound trucks with ETAs), and `orders`
+  (the at-risk orders, each with its baskets, value, whether it waits on a late truck, and the short parts with the
+  truck each waits on). Same read-only guard as the rest of the API; the external BI reader is refused.
+- **Dashboard:** a "Shortage outlook" panel renders the ranked SKUs and orders under the main screen.
+- **Tests:** `CrunchCo.Tests.Outlook` pins the counts and the per-SKU on-hand/demand against plain SQL, checks that
+  every at-risk order ties to a real in-transit shipment, and asserts the Gingerbread House Kit distinction. A positive
+  control (ignore stock on hand in the allocation) makes those tests fail, as it should.
 
 ## Run it
 
@@ -510,13 +606,51 @@ first: `zn "%SYS"  zpm "enable -map -namespaces SC"`.)
    humidity items to the SCO production; 8. imports the IRIS BI pivots and dashboard, and creates the read-only SQL
    login `bireader` for external BI tools (section 8)
 
+## One-command PoC
+
+A sceptic who doesn't want to click through the dashboard can watch the core loop — **decide, write a purchase order
+into SCO, prove it persisted** — in one command against the running container:
+
+```bash
+./scripts/poc.sh                     # BASE defaults to http://localhost:52773, superuser / SYS
+```
+
+It reads the dashboard API, finds the draft PO the dashboard proposes for the part that is below minimum stock, POSTs
+it into SCO through SCO's own API, proves it persisted (the write-back audit trail, and a second identical POST that
+comes back `alreadyDrafted`), then closes the humidity SCO issue. It is idempotent (safe to re-run) and exits non-zero
+if any step fails. Expected output:
+
+```
+== 0. Health (http://localhost:52773) ==
+{ "status": "ok", "asOf": "2026-12-11", ... }
+== 1. DECIDE - the top of 'Do this first' and the draft PO the dashboard proposes ==
+Do this first (top 3):
+  1. [orders] Ship 93 overdue store orders ($8,673)
+  2. [humidity] Damp air at the docks Sat Dec 12 10:00 to Sun Dec 13 10:00 (est. 77% RH)
+  3. [stock] 4 items below minimum stock, worst: Candy Canes (12 ct)
+Proposed draft PO for Candy Canes (12 ct) (PART001):
+  quantity 630  from Cocoa Ridge Chocolatiers (keeps 67% of promises)
+  requested delivery 2026-12-21  value $1575
+== 2. WRITE - POST the draft purchase order into SCO ==
+HTTP 201  result=drafted  purchaseOrder=CC-DRAFT-PART001-20261211
+  stored: CC-DRAFT-PART001-20261211 | Draft | Cocoa Ridge Chocolatiers | $1575 | via ...PurchaseOrderApiImpl.CreatePurchaseOrder + ...CreatePurchaseOrderLine
+== 3. VERIFY - it persisted in SCO (two independent reads) ==
+  audit: ...  SuperUser  draftPurchaseOrder  done  http 201  CC-DRAFT-PART001-20261211 Cocoa Ridge Chocolatiers
+  re-POST -> result=alreadyDrafted (SCO already holds CC-DRAFT-PART001-20261211; not a fresh insert) - PERSISTED
+== 4. CLOSE - the humidity SCO issue (second write-back) ==
+  open humidity issue: HUM-LOC-WARE-001-DEMO-20261212100000
+  result=closed  issue status now: closed  (via ...IssueApiImpl.CloseIssue)
+
+PoC PASSED - decided from the dashboard, wrote a purchase order into SCO (CC-DRAFT-PART001-20261211), confirmed it persisted, and closed the humidity issue. As of 2026-12-11.
+```
+
 ## Tests
 
 ```bash
-# unit tests (%UnitTest): 365 assertions, exit code 0 only if all pass (a failed fixture or a test class with no
+# unit tests (%UnitTest): 410 assertions, exit code 0 only if all pass (a failed fixture or a test class with no
 # assertion counts as a failure too)
 docker compose exec crunchco iris session IRIS -U SC '##class(CrunchCo.Tests.Run).Main()'
-# HTTP smoke test of the running container (28 checks; the write-back checks are all refused requests, so it changes nothing)
+# HTTP smoke test of the running container (32 checks; the write-back checks are all refused requests, so it changes nothing)
 scripts/smoke.sh
 # every number in the README's data sections (top to "Run it"), re-derived from the running container through the
 # dashboard API, SCO's KPI API and plain SQL; a planted wrong number must make it fail (exit 1)
@@ -548,6 +682,13 @@ scripts/measure_install.sh --empty-store DIR
   condition planted in `SupplierOnTimeDelivery`, 13 assertions fail.
 - `CrunchCo.Tests.Cost` checks what waiting costs: the arithmetic by hand, then all nine entries on the contest data
   (section 7).
+- `CrunchCo.Tests.Suppliers` also pins the late-truck reconciliation (`TestLateTrucksReconcile`): 27 past our need
+  date, 23 past the supplier's promise, 19 both, cross-checked against the SCO cube and two SQL counts (section:
+  [How we count late trucks](#how-we-count-late-trucks)).
+- `CrunchCo.Tests.Outlook` checks the shortage outlook (section 9): the headline counts and each short SKU's on-hand
+  and demand against plain SQL, that every at-risk order ties to a shipment that really is in transit, and that
+  Gingerbread House Kit (below its reorder minimum but covered by stock on hand) is *not* listed. Control: ignore stock
+  on hand in the allocation and the counts and first-short date are wrong, so the tests fail.
 - `CrunchCo.Tests.WriteBack` uses its own SCO issue and its own part (below minimum, bought before from two suppliers):
   every refusal code, a close at the 400-character note limit, a repeat that answers `alreadyClosed` without changing the
   note, the draft quantity and supplier choice (control: without the better supplier's history, the other one is chosen),
