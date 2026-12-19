@@ -1,17 +1,19 @@
-"""Checks the ORDER BY fix in iris_sa14.py: compiles and runs ordered, limited queries on CrunchCo_BI.WhomToCall
-through the dialect, before and after it has connected (TOP n and LIMIT n forms), and compares the order.
-Exit 0 only if every case comes back in order.
+"""Checks two fixes in iris_sa14.py: connections go to the host in the URI, and ordered, limited queries on
+CrunchCo_BI.WhomToCall come back in order (compiled before and after the dialect has connected, so both the
+TOP n and the LIMIT n forms). Exit 0 only if every check passes.
 usage (in the BI container):  python /app/bi/check_order.py [IRIS_URI] [--base]
-  IRIS_URI defaults to $BI_IRIS_URI; --base uses the unpatched sqlalchemy-iris compiler (positive control:
-  it must fail)."""
+  IRIS_URI defaults to $BI_IRIS_URI; --base uses the unpatched sqlalchemy-iris code (positive control: it must
+  fail)."""
 import os
 import sys
 from sqlalchemy.dialects import registry
 registry.register("iris", "iris_sa14", "IRISDialect")
 import iris_sa14
 from sqlalchemy import create_engine, table, column, select
+from sqlalchemy.engine import make_url
 if "--base" in sys.argv:
     iris_sa14.IRISDialect.statement_compiler = iris_sa14._BaseCompiler
+    iris_sa14.IRISDialect.create_connect_args = iris_sa14.IRISDialect_intersystems.create_connect_args
 URI = next((a for a in sys.argv[1:] if a.startswith("iris://")), os.environ.get("BI_IRIS_URI", ""))
 if not URI:
     sys.exit("check_order: no IRIS URI (argument or BI_IRIS_URI)")
@@ -23,6 +25,11 @@ cases = [
     ("top-2 subquery", select(select(t.c.CallRank).order_by(t.c.CallRank.desc()).limit(2).subquery()), None),
 ]
 bad = checked = 0
+_, opts = create_engine(URI).dialect.create_connect_args(make_url(URI))
+checked += 1
+if opts.get("hostname") != make_url(URI).host:
+    bad += 1
+print("%-4s connects to the URI's host: %s" % ("ok" if opts.get("hostname") == make_url(URI).host else "BAD", opts.get("hostname")))
 for mode in ("before connect", "after connect"):
     e = create_engine(URI)
     if mode == "after connect":

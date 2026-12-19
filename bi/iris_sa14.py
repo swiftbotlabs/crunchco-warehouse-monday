@@ -1,4 +1,4 @@
-"""Two small adjustments to sqlalchemy-iris 0.19.1 for Superset 6.1.0, registered for iris:// URIs in
+"""Five small adjustments to sqlalchemy-iris 0.19.1 for Superset 6.1.0, registered for iris:// URIs in
 superset_config.py:
 1. Superset ships SQLAlchemy 1.4, which asks the dialect class for dbapi(); sqlalchemy-iris only implements the
    SQLAlchemy 2.0 hook import_dbapi(). dbapi() returns the same module.
@@ -11,7 +11,9 @@ superset_config.py:
 4. With a row limit, the compiler drops the ORDER BY (its order_by_clause() only writes one when there is no
    limit), so "top 100 by rank" came back in any order. Superset compiles on an engine that has not connected
    yet, so it gets the dialect's TOP n form. Now a top-level query always keeps its ORDER BY, and so does a
-   TOP n subquery; other subqueries compile as before (IRIS refuses ORDER BY in them)."""
+   TOP n subquery; other subqueries compile as before (IRIS refuses ORDER BY in them).
+5. create_connect_args() passes the URI's host as "host", but the dialect's connect() reads "hostname" and falls
+   back to "localhost", so every connection went to localhost whatever the URI said. It now gets "hostname"."""
 import re
 
 from sqlalchemy_iris.base import IRISCompiler as _BaseCompiler
@@ -35,6 +37,11 @@ class IRISCompiler(_BaseCompiler):
 class IRISDialect(IRISDialect_intersystems):
     statement_compiler = IRISCompiler
     supports_statement_cache = False  # the base compiler edits statements while compiling; SQLAlchemy 1.4 asks to say so
+
+    def create_connect_args(self, url):
+        args, opts = super().create_connect_args(url)
+        opts["hostname"] = opts.get("host") or "localhost"  # what connect() reads
+        return args, opts
 
     @classmethod
     def dbapi(cls, **kwargs):

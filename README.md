@@ -418,9 +418,9 @@ How it is built:
   own, so `bi/` adds it in two small files. `iris_engine_spec.py` tells Superset's SQL parser that IRIS writes `SELECT TOP n`
   as T-SQL does, and gives it IRIS date functions. `iris_sa14.py` fits the dialect to the SQLAlchemy version in
   Superset and reads the IRIS version with `SELECT $ZVERSION`, because the dialect's own way needs the
-  `%Native_ClassExecution` resource, which a read-only login must not have. It also fixes a dialect bug: with a row
-  limit, `ORDER BY` was dropped, so a ranked table came back in any order. `bi/check_order.py` checks the fix and
-  fails with the unpatched compiler.
+  `%Native_ClassExecution` resource, which a read-only login must not have. It also fixes two dialect bugs: every
+  connection went to `localhost` whatever host the URI named, and with a row limit `ORDER BY` was dropped, so a
+  ranked table came back in any order. `bi/check_order.py` checks both fixes and fails with the unpatched code.
 - **`bi/report/`** is the dashboard export (datasets, charts, dashboard; no password), imported when the service first
   starts. `bi/build_report.py` builds it through Superset's REST API and exports it again.
 
@@ -464,7 +464,7 @@ curl -u superuser:SYS -X POST -H 'Content-Type: application/json' -d '{"kpi":"La
 With Podman: `podman-compose up -d --build` works the same way.
 
 The external BI report (section 8) is an optional profile. It adds an Apache Superset container (about 1 GB image,
-1 GB RAM limit, port 8088 on `127.0.0.1`) that waits for the app and imports the dashboard on first start:
+1 GB RAM limit, port 8088 on `127.0.0.1`) that starts after the app and imports the dashboard each time it starts:
 
 ```bash
 docker compose --profile bi up -d --build   # http://localhost:8088, admin / admin; BI_PORT, BI_ADMIN_PASSWORD, BI_PASSWORD to change
@@ -565,7 +565,7 @@ scripts/measure_install.sh --empty-store DIR
 - `tests/e2e/bi_dashboard_e2e.py` checks the Superset dashboard in a real browser against `/crunchco/api/monday`, which
   is computed by other code than the views. Controls: a "kept its promise" metric that also counts trucks still on the
   road fails it, and so does the unpatched dialect (ranking out of order). `bi/check_order.py` (run inside the BI
-  container) checks the `ORDER BY` fix. Recorded run: `tests/e2e/bi-recorded-run.txt`.
+  container) checks both dialect fixes. Recorded run: `tests/e2e/bi-recorded-run.txt`.
 
 ## Bonus table
 
