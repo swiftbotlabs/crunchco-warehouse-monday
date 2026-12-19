@@ -18,7 +18,7 @@ docker compose up -d --build        # about 3 minutes: builds SCO + loads data +
 open http://localhost:52773/crunchco/index.html      # sign in: superuser / SYS (local demo only)
 ```
 
-**Demo video:** <!--VIDEO_TLDR-->[Sam's Monday morning, 3:30](https://youtu.be/9ypXEJBi3xI)<!--/VIDEO_TLDR-->
+**Demo video:** <!--VIDEO_TLDR-->[Sam's Monday morning, 3:58](https://youtu.be/mTuWfIQzfhc)<!--/VIDEO_TLDR-->
 
 ![Warehouse Monday, first screen](docs/screenshots/dashboard-first-screen.png)
 
@@ -429,7 +429,7 @@ Bonus claims for the contest, in the organisers' template (Bonus Title | Proof |
 | IPM package deployment (2) | `module.xml`; install command and how to check it in [IPM](#ipm-into-an-existing-sco-instance) | + |
 | Implement an InterSystems Community Idea (4) | [DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772), production error stats: see [section 5](#5-community-idea-production-error-stats-dpi-i-772) | + |
 | Find a bug in SCO (up to 3) | <!--BUGS-->Two new reproducible bugs filed: [#107](https://github.com/intersystems-community/sco-bug-reports/issues/107) (order line uids rewritten on POST, then deleted by PUT) and [#108](https://github.com/intersystems-community/sco-bug-reports/issues/108) (closeissue saves a non-string comment as an object reference). See [Bugs we hit in SCO](#bugs-we-hit-in-sco)<!--/BUGS--> | <!--BUGS_ADDED-->+<!--/BUGS_ADDED--> |
-| Video, 5 min or less (3) | <!--VIDEO-->[Sam's Monday morning, 3:30](https://youtu.be/9ypXEJBi3xI)<!--/VIDEO--> | <!--VIDEO_ADDED-->+<!--/VIDEO_ADDED--> |
+| Video, 5 min or less (3) | <!--VIDEO-->[Sam's Monday morning, 3:58](https://youtu.be/mTuWfIQzfhc)<!--/VIDEO--> | <!--VIDEO_ADDED-->+<!--/VIDEO_ADDED--> |
 | First article on Developer Community (2) | <!--ARTICLE-->[Five things I learned building on Supply Chain Orchestrator's KPI and Issue APIs](https://community.intersystems.com/post/five-things-i-learned-building-supply-chain-orchestrators-kpi-and-issue-apis)<!--/ARTICLE--> | <!--ARTICLE_ADDED-->+<!--/ARTICLE_ADDED--> |
 | Online demo (2) | <!--DEMO-->not yet<!--/DEMO--> | <!--DEMO_ADDED-->-<!--/DEMO_ADDED--> |
 | Complete the survey (1) | <!--SURVEY-->Completed on Dec 19, 2026 ([confirmation](docs/survey-submitted.png))<!--/SURVEY--> | <!--SURVEY_ADDED-->+<!--/SURVEY_ADDED--> |
