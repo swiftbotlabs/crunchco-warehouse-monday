@@ -413,6 +413,8 @@ GEN["SAM_LIST"] = "\n".join([
         sp[sups2[1]["supplier"]]["keptPct1"], sp[sups2[1]["supplier"]]["needPct1"]),
 ])
 CLAIMS += [("sam list %d" % i, r) for i, r in enumerate(GEN["SAM_LIST"].split("\n"))]
+_modver = re.search(r"<Version>([^<]+)</Version>", open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "module.xml")).read()).group(1)
+CLAIMS += [("IPM version (module.xml)", "community package registry (IPM, version %s)" % _modver)]
 if "--emit" in ARGS:
     print(GEN[opt("--emit")])
     sys.exit(0)

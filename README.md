@@ -27,6 +27,9 @@ open http://localhost:52773/crunchco/index.html      # sign in: superuser / SYS 
 ./scripts/poc.sh                    # decide, re-check, refuse a covered PO, write one, read it back from SCO
 ```
 
+**Already running SCO?** Install it from the community package registry (IPM, version 1.0.3) in the SC namespace:
+`zpm "install crunchco-warehouse-monday"` ([full steps for a fresh SCO](#ipm-into-an-existing-sco-instance)).
+
 **Before it writes a purchase order, it checks the trucks.** Three of the four items below their minimum need nothing,
 because the trucks due in time cover the open orders; only Dark Chocolate Santas gets a draft PO:
 
