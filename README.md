@@ -31,7 +31,7 @@ Every entry shows its numbers and how they add up ([all nine](#review-questions-
 
 <!--DEMO_TLDR-->**Try it live, no sign-in:** https://warehouse-monday.swiftbotlab.workers.dev (shared sandbox, data resets every 6 hours)
 
-<!--/DEMO_TLDR-->**Demo video:** <!--VIDEO_TLDR-->[Sam's Monday morning, 3:58](https://youtu.be/mTuWfIQzfhc)<!--/VIDEO_TLDR-->
+<!--/DEMO_TLDR-->**Demo video:** <!--VIDEO_TLDR-->[Sam's Monday morning, 4:50](https://youtu.be/UTTGVVPywi0)<!--/VIDEO_TLDR-->
 
 ![Warehouse Monday, first screen](docs/screenshots/dashboard-first-screen.png)
 
@@ -890,7 +890,7 @@ Bonus claims for the contest, in the organisers' template (Bonus Title | Proof |
 | IPM package deployment (2) | `module.xml`; install command and how to check it in [IPM](#ipm-into-an-existing-sco-instance) | + |
 | Implement an InterSystems Community Idea (4) | [DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772), production error stats: see [section 5](#5-community-idea-production-error-stats-dpi-i-772) | + |
 | Find a bug in SCO (up to 3) | <!--BUGS-->Two new reproducible bugs filed: [#107](https://github.com/intersystems-community/sco-bug-reports/issues/107) (order line uids rewritten on POST, then deleted by PUT) and [#108](https://github.com/intersystems-community/sco-bug-reports/issues/108) (closeissue saves a non-string comment as an object reference). See [Bugs we hit in SCO](#bugs-we-hit-in-sco)<!--/BUGS--> | <!--BUGS_ADDED-->+<!--/BUGS_ADDED--> |
-| Video, 5 min or less (3) | <!--VIDEO-->[Sam's Monday morning, 3:58](https://youtu.be/mTuWfIQzfhc)<!--/VIDEO--> | <!--VIDEO_ADDED-->+<!--/VIDEO_ADDED--> |
+| Video, 5 min or less (3) | <!--VIDEO-->[Sam's Monday morning, 4:50](https://youtu.be/UTTGVVPywi0)<!--/VIDEO--> | <!--VIDEO_ADDED-->+<!--/VIDEO_ADDED--> |
 | First article on Developer Community (2) | <!--ARTICLE-->[Five things I learned building on Supply Chain Orchestrator's KPI and Issue APIs](https://community.intersystems.com/post/five-things-i-learned-building-supply-chain-orchestrators-kpi-and-issue-apis)<!--/ARTICLE--> | <!--ARTICLE_ADDED-->+<!--/ARTICLE_ADDED--> |
 | Online demo (2) | <!--DEMO-->https://warehouse-monday.swiftbotlab.workers.dev (no sign-in, and the data is in the page itself, so it shows without JavaScript too; the API calls run as a limited demo user; write-backs are real SCO writes; data resets every 6 hours; how it is hosted: [Online demo](#online-demo))<!--/DEMO--> | <!--DEMO_ADDED-->+<!--/DEMO_ADDED--> |
 | Complete the survey (1) | <!--SURVEY-->Completed on Dec 19, 2026 ([confirmation](docs/survey-submitted.png))<!--/SURVEY--> | <!--SURVEY_ADDED-->+<!--/SURVEY_ADDED--> |
