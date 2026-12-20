@@ -411,6 +411,7 @@ CONSTANTS = [
     (r"\b(\d+) x Candy Canes", "draft PO (checked as a claim)"),
     (r"2 trucks are needed|3 of the 7 trucks|9 of the 13 trucks|these 15 lots|40 are already past|7 are due at the store, 11 are already late there", "cost labels (checked as claims)"),
     (r"entries 4.6", "cross-reference to the whom-to-call dashboard entries 4-6"),
+    (r"data resets every 6 hours", "online demo reset interval (demo/units/wm-demo-reset.timer)"),
     (r"[Ss]ection [789]\b|\[Section 9\]", "cross-references to sections 7 (costs), 8 (external BI) and 9 (shortage outlook)"),
 ]
 
