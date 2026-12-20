@@ -1,10 +1,10 @@
 # IPM install record: a fresh SCO Community container, IPM installed, then the module loaded from a clean clone
-date_utc: 2026-12-20T14:15:28Z
-commit: f507a1fc87c0dfa4abf9a50841e7269260d21838
+date_utc: 2026-12-20T15:05:33Z
+commit: 8a28f7c2c13f01a0d79c11615e8c8f12d5da6445
 container: containers.intersystems.com/intersystems/supplychainorchestrator-community:2026.1-1.7.3, nothing else installed
 
 $ iris session IRIS -U %SYS   (IPM installer, enable for SC)
-[%SYS|ZPM]	Activate SUCCESS2026-12-20 14:16:19 0 IPM.Installer: Installation succeeded at 2026-12-20 14:16:19
+[%SYS|ZPM]	Activate SUCCESS2026-12-20 15:06:23 0 IPM.Installer: Installation succeeded at 2026-12-20 15:06:23
 %SYS> zpm 0.10.11
 %SYS> zpm 0.10.11
 SC>   zpm 0.10.11
@@ -23,10 +23,10 @@ ERROR #20005: Unable to obtain the lock on cube 'SALESORDERCUBE' required by '%B
 ERROR #20005: Unable to obtain the lock on cube 'SALESORDERCUBE' required by '%BuildOneCube'
 ERROR #20005: Unable to obtain the lock on cube 'SALESORDERCUBE' required by '%BuildOneCube'
 ERROR #20005: Unable to obtain the lock on cube 'SALESORDERCUBE' required by '%BuildOneCube'
-ERROR #20005: Unable to obtain the lock on cube 'SALESORDERCUBE' required by '%BuildOneCube'
-ERROR #20005: Unable to obtain the lock on cube 'SALESORDERCUBE' required by '%BuildOneCube'
 ERROR #20005: Unable to obtain the lock on cube 'SALESORDERLINECUBE' required by '%BuildOneCube'
-ERROR #20005: Unable to obtain the lock on cube 'SALESORDERLINECUBE' required by '%BuildOneCube'    SCO predefined cubes: ERROR #20005: Unable to obtain the lock on cube 'SALESORDERLINECUBE' required by '%BuildOneCube'
+ERROR #20005: Unable to obtain the lock on cube 'SALESORDERLINECUBE' required by '%BuildOneCube'
+ERROR #20005: Unable to obtain the lock on cube 'SALESSHIPMENTCUBE' required by '%BuildOneCube'
+ERROR #20005: Unable to obtain the lock on cube 'SALESSHIPMENTCUBE' required by '%BuildOneCube'
 5/8 Business KPIs (SCO KPI API)
 6/8 KPI issues (SCO Issue Management)
 7/8 Humidity integration in the SCO production
@@ -34,7 +34,7 @@ ERROR #20005: Unable to obtain the lock on cube 'SALESORDERLINECUBE' required by
 8/8 IRIS BI dashboard, and the read-only SQL login for external BI tools (bireader)
 Done. Open http://localhost:52773/crunchco/index.html
 [SC|crunchco-warehouse-monday]	Activate SUCCESS
-crunchco-warehouse-monday     1.0.2
+crunchco-warehouse-monday     1.0.3
 ERROR lines after Activate SUCCESS: 0
 
 $ curl -u superuser:SYS http://127.0.0.1:52796/crunchco/api/health   (after unexpiring the throwaway instance passwords)

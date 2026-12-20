@@ -1,38 +1,40 @@
 # Clean-clone install record
-date_utc: 2026-12-20T14:11:31Z
-commit: f507a1fc87c0dfa4abf9a50841e7269260d21838
-tree: 1669b9091cde460963de8850213936a15d7d5a59
+date_utc: 2026-12-20T15:01:39Z
+commit: 8a28f7c2c13f01a0d79c11615e8c8f12d5da6445
+tree: 969328b55778af6e4892d85bc3c703b9e2bd4fdf
 machine: x86_64, 12 CPUs, 23 GB RAM; podman version 5.7.0
 clone: fresh git clone, 0 local changes; dataset CSVs in data/dataset before the build: 0
 base image: containers.intersystems.com/intersystems/supplychainorchestrator-community:2026.1-1.7.3 (already pulled; every layer of ours rebuilt with --no-cache)
-$ podman build --no-cache -t crunchco-clean:f507a1f .
+
+$ podman build --no-cache -t crunchco-clean:8a28f7c .
 STEP 1/10: FROM containers.intersystems.com/intersystems/supplychainorchestrator-community:2026.1-1.7.3
 STEP 2/10: ENV APP_DIR=/home/irisowner/crunchco
-time="2026-12-20T19:41:31+05:30" level=warning msg="HEALTHCHECK is not supported for OCI image format and will be ignored. Must use `docker` format"
---> b9148238b41c
+time="2026-12-20T20:31:39+05:30" level=warning msg="HEALTHCHECK is not supported for OCI image format and will be ignored. Must use `docker` format"
+--> 54e8658718f2
 STEP 3/10: WORKDIR /opt/irisbuild
-time="2026-12-20T19:41:31+05:30" level=warning msg="HEALTHCHECK is not supported for OCI image format and will be ignored. Must use `docker` format"
---> ef8ad89cbcb6
+time="2026-12-20T20:31:39+05:30" level=warning msg="HEALTHCHECK is not supported for OCI image format and will be ignored. Must use `docker` format"
+--> 3a0fe587679e
 STEP 4/10: COPY --chown=irisowner:irisowner src ${APP_DIR}/src
-time="2026-12-20T19:41:31+05:30" level=warning msg="HEALTHCHECK is not supported for OCI image format and will be ignored. Must use `docker` format"
---> 52a590eacf9c
+time="2026-12-20T20:31:39+05:30" level=warning msg="HEALTHCHECK is not supported for OCI image format and will be ignored. Must use `docker` format"
+--> 36ceaf57240e
 STEP 5/10: COPY --chown=irisowner:irisowner kpi ${APP_DIR}/kpi
-time="2026-12-20T19:41:32+05:30" level=warning msg="HEALTHCHECK is not supported for OCI image format and will be ignored. Must use `docker` format"
---> 0f105fd6d954
+time="2026-12-20T20:31:40+05:30" level=warning msg="HEALTHCHECK is not supported for OCI image format and will be ignored. Must use `docker` format"
+--> c61f5c99afc2
 STEP 6/10: COPY --chown=irisowner:irisowner data ${APP_DIR}/data
-time="2026-12-20T19:41:32+05:30" level=warning msg="HEALTHCHECK is not supported for OCI image format and will be ignored. Must use `docker` format"
---> a40655b94682
+time="2026-12-20T20:31:40+05:30" level=warning msg="HEALTHCHECK is not supported for OCI image format and will be ignored. Must use `docker` format"
+--> 726b8b6b56d0
 STEP 7/10: COPY --chown=irisowner:irisowner web ${APP_DIR}/web
-time="2026-12-20T19:41:32+05:30" level=warning msg="HEALTHCHECK is not supported for OCI image format and will be ignored. Must use `docker` format"
---> aecaa9288e94
+time="2026-12-20T20:31:40+05:30" level=warning msg="HEALTHCHECK is not supported for OCI image format and will be ignored. Must use `docker` format"
+--> b4194a104c26
 STEP 8/10: COPY --chown=irisowner:irisowner iris.script /opt/irisbuild/iris.script
-time="2026-12-20T19:41:32+05:30" level=warning msg="HEALTHCHECK is not supported for OCI image format and will be ignored. Must use `docker` format"
---> b51e0b6a99c2
+time="2026-12-20T20:31:40+05:30" level=warning msg="HEALTHCHECK is not supported for OCI image format and will be ignored. Must use `docker` format"
+--> cdf35f6489c7
 STEP 9/10: ARG BI_PASSWORD=bireader
-time="2026-12-20T19:41:33+05:30" level=warning msg="HEALTHCHECK is not supported for OCI image format and will be ignored. Must use `docker` format"
---> cce32d0b3d86
+time="2026-12-20T20:31:41+05:30" level=warning msg="HEALTHCHECK is not supported for OCI image format and will be ignored. Must use `docker` format"
+--> b4286f2efe93
 STEP 10/10: RUN iris start IRIS  && iris session IRIS < /opt/irisbuild/iris.script  && iris stop IRIS quietly
 Using 'iris.cpf' configuration file
+
 Starting Control Process
 Global buffer setting requires attention.  Auto-selected 25% of total memory.
 Allocated 7478MB shared memory
@@ -41,15 +43,25 @@ This copy of InterSystems IRIS has been licensed for use exclusively by:
 ISC Supply Chain
 Copyright (c) 1986-2026 by InterSystems Corporation
 Any other use is a violation of your license agreement
+
 2 alert(s) during startup. See messages.log for details.
 Starting IRIS
-Node: 2d32f420dcc9, Instance: IRIS
+
+
+Node: 20e9d12d2796, Instance: IRIS
+
 USER>
+
 %SYS>
+
 %SYS>
+
 %SYS>
+
 SC>
+
 SC>
+
 SC>
 0/8 Web applications /crunchco and /crunchco/api, TLS config for Open-Meteo
 1/8 Fetching the contest dataset (organisers' setup repository, pinned commit, SHA-256 checked)
@@ -83,139 +95,132 @@ SC_Data.SalesShipmentLine   6625 rows  0 errors  unused headers: -
     CrunchCoSalesLines built
     CrunchCoHumidity built
     CrunchCoIntegrationEvents built
-ERROR #20005: Unable to obtain the lock on cube 'SALESORDERCUBE' required by '%BuildOneCube'
-ERROR #20005: Unable to obtain the lock on cube 'SALESORDERCUBE' required by '%BuildOneCube'
+
 Building cube [SALESORDERCUBE]
-Deleting existing cube...
-Existing cube deleted.
-Building fact table:              0 fact(s) updated.    0% tasks complete
-Building fact table:          1,000 fact(s) updated.    0% tasks complete
-Building fact table:          3,000 fact(s) updated.    0% tasks complete
-Fact table built:             3,620 fact(s) (1 worker(s) used)
-Building indices...               0 fact(s) processed.   0% tasks complete
-Fact indices built:           3,620 fact(s) (1 worker(s) used)
-Processing iKnow Indices...
-Complete
-Elapsed time:                  4.366567s
-Source expression time:        3.263757s
+Deleting existing cube...[0JExisting cube deleted.
+[0JBuilding fact table:              0 fact(s) updated.    0% tasks complete[0JBuilding fact table:          1,000 fact(s) updated.    0% tasks complete[0JBuilding fact table:          3,000 fact(s) updated.    0% tasks complete[0JFact table built:             3,620 fact(s) (1 worker(s) used)
+[0JBuilding indices...               0 fact(s) processed.   0% tasks complete[0JFact indices built:           3,620 fact(s) (1 worker(s) used)
+[0JProcessing iKnow Indices...[0J
+[0JComplete
+Elapsed time:                  4.386173s
+Source expression time:        3.272675s
 Synchronize after build...
+
 Synchronizing cube [SALESORDERCUBE]
-0 fact(s) updated asynchronously
-Elapsed time: .000047s
+[0J0 fact(s) updated asynchronously
+Elapsed time: .000065s
 Purging cache...
-Build completed: 2026-12-20 14:12:30
+Build completed: 2026-12-20 15:02:26
+
+
 Building cube [SALESORDERLINECUBE]
-Deleting existing cube...
-Existing cube deleted.
-Building fact table:              0 fact(s) updated.    0% tasks complete
-Building fact table:          3,000 fact(s) updated.    0% tasks complete
-Fact table built:             7,161 fact(s) (1 worker(s) used)
-Building indices...               0 fact(s) processed.   0% tasks complete
-Fact indices built:           7,161 fact(s) (1 worker(s) used)
-Processing iKnow Indices...
-Complete
-Elapsed time:                  3.831132s
-Source expression time:        2.233962s
+Deleting existing cube...[0JExisting cube deleted.
+[0JBuilding fact table:              0 fact(s) updated.    0% tasks complete[0JBuilding fact table:          3,000 fact(s) updated.    0% tasks complete[0JFact table built:             7,161 fact(s) (1 worker(s) used)
+[0JBuilding indices...               0 fact(s) processed.   0% tasks complete[0JFact indices built:           7,161 fact(s) (1 worker(s) used)
+[0JProcessing iKnow Indices...[0J
+[0JComplete
+Elapsed time:                  3.882893s
+Source expression time:        2.274478s
 Synchronize after build...
+
 Synchronizing cube [SALESORDERLINECUBE]
-0 fact(s) updated asynchronously
-Elapsed time: .000063s
+[0J0 fact(s) updated asynchronously
+Elapsed time: .000053s
 Purging cache...
-Build completed: 2026-12-20 14:12:34
+Build completed: 2026-12-20 15:02:30
+
+
 Building cube [SALESSHIPMENTCUBE]
-Deleting existing cube...
-Existing cube deleted.
-Building fact table:              0 fact(s) updated.    0% tasks complete
-Building fact table:          2,000 fact(s) updated.    0% tasks complete
-Fact table built:             4,204 fact(s) (1 worker(s) used)
-Building indices...               0 fact(s) processed.   0% tasks complete
-Fact indices built:           4,204 fact(s) (1 worker(s) used)
-Processing iKnow Indices...
-Complete
-Elapsed time:                  3.029507s
-Source expression time:        1.103516s
+Deleting existing cube...[0JExisting cube deleted.
+[0JBuilding fact table:              0 fact(s) updated.    0% tasks complete[0JBuilding fact table:          2,000 fact(s) updated.    0% tasks complete[0JFact table built:             4,204 fact(s) (1 worker(s) used)
+[0JBuilding indices...               0 fact(s) processed.   0% tasks complete[0JFact indices built:           4,204 fact(s) (1 worker(s) used)
+[0JProcessing iKnow Indices...[0J
+[0JComplete
+Elapsed time:                  3.079803s
+Source expression time:        1.115104s
 Synchronize after build...
+
 Synchronizing cube [SALESSHIPMENTCUBE]
 No changes detected.
 Purging cache...
-Build completed: 2026-12-20 14:12:37
+Build completed: 2026-12-20 15:02:34
+
+
 Building cube [SUPPLYSHIPMENTCUBE]
-Deleting existing cube...
-Existing cube deleted.
-Building fact table:              0 fact(s) updated.    0% tasks complete
-Fact table built:             1,777 fact(s) (1 worker(s) used)
-Building indices...               0 fact(s) processed.   0% tasks complete
-Fact indices built:           1,777 fact(s) (1 worker(s) used)
-Processing iKnow Indices...
-Complete
-Elapsed time:                  1.842703s
-Source expression time:        0.488103s
+Deleting existing cube...[0JExisting cube deleted.
+[0JBuilding fact table:              0 fact(s) updated.    0% tasks complete[0JFact table built:             1,777 fact(s) (1 worker(s) used)
+[0JBuilding indices...               0 fact(s) processed.   0% tasks complete[0JFact indices built:           1,777 fact(s) (1 worker(s) used)
+[0JProcessing iKnow Indices...[0J
+[0JComplete
+Elapsed time:                  1.890807s
+Source expression time:        0.499521s
 Synchronize after build...
+
 Synchronizing cube [SUPPLYSHIPMENTCUBE]
 No changes detected.
 Purging cache...
-Build completed: 2026-12-20 14:12:40
+Build completed: 2026-12-20 15:02:36
+
+
 Building cube [CONSOLIDATEDINVENTORYCUBE]
-Deleting existing cube...
-Existing cube deleted.
-Building fact table:              0 fact(s) updated.    0% tasks complete
-Fact table built:                 0 fact(s) (1 worker(s) used)
-Building indices...               0 fact(s) processed.   0% tasks complete
-Fact indices built:               0 fact(s) (1 worker(s) used)
-Processing iKnow Indices...
-Complete
-Elapsed time:                  0.051138s
+Deleting existing cube...[0JExisting cube deleted.
+[0JBuilding fact table:              0 fact(s) updated.    0% tasks complete[0JFact table built:                 0 fact(s) (1 worker(s) used)
+[0JBuilding indices...               0 fact(s) processed.   0% tasks complete[0JFact indices built:               0 fact(s) (1 worker(s) used)
+[0JProcessing iKnow Indices...[0J
+[0JComplete
+Elapsed time:                  0.054230s
 Source expression time:        0.000000s
 Synchronize after build...
+
 Synchronizing cube [CONSOLIDATEDINVENTORYCUBE]
 No changes detected.
 Purging cache...
-Build completed: 2026-12-20 14:12:40
+Build completed: 2026-12-20 15:02:36
+
+
 Building cube [PREDICTEDINVENTORYCUBE]
-Deleting existing cube...
-Existing cube deleted.
-Building fact table:              0 fact(s) updated.    0% tasks complete
-Fact table built:                 0 fact(s) (1 worker(s) used)
-Building indices...               0 fact(s) processed.   0% tasks complete
-Fact indices built:               0 fact(s) (1 worker(s) used)
-Processing iKnow Indices...
-Complete
-Elapsed time:                  0.050725s
+Deleting existing cube...[0JExisting cube deleted.
+[0JBuilding fact table:              0 fact(s) updated.    0% tasks complete[0JFact table built:                 0 fact(s) (1 worker(s) used)
+[0JBuilding indices...               0 fact(s) processed.   0% tasks complete[0JFact indices built:               0 fact(s) (1 worker(s) used)
+[0JProcessing iKnow Indices...[0J
+[0JComplete
+Elapsed time:                  0.055993s
 Source expression time:        0.000000s
 Purging cache...
-Build completed: 2026-12-20 14:12:40
+Build completed: 2026-12-20 15:02:37
+
+
 Building cube [PRODUCTINVENTORYCUBE]
-Deleting existing cube...
-Existing cube deleted.
-Building fact table:              0 fact(s) updated.    0% tasks complete
-Fact table built:               120 fact(s) (1 worker(s) used)
-Building indices...               0 fact(s) processed.   0% tasks complete
-Fact indices built:             120 fact(s) (1 worker(s) used)
-Processing iKnow Indices...
-Complete
-Elapsed time:                  0.658751s
-Source expression time:        0.019461s
+Deleting existing cube...[0JExisting cube deleted.
+[0JBuilding fact table:              0 fact(s) updated.    0% tasks complete[0JFact table built:               120 fact(s) (1 worker(s) used)
+[0JBuilding indices...               0 fact(s) processed.   0% tasks complete[0JFact indices built:             120 fact(s) (1 worker(s) used)
+[0JProcessing iKnow Indices...[0J
+[0JComplete
+Elapsed time:                  0.680035s
+Source expression time:        0.020104s
 Synchronize after build...
+
 Synchronizing cube [PRODUCTINVENTORYCUBE]
 No changes detected.
 Purging cache...
-Build completed: 2026-12-20 14:12:41
+Build completed: 2026-12-20 15:02:38
+
+
 Building cube [ISSUECUBE]
-Deleting existing cube...
-Existing cube deleted.
-Building fact table:              0 fact(s) updated.    0% tasks complete
-Fact table built:                 1 fact(s) (1 worker(s) used)
-Building indices...               0 fact(s) processed.   0% tasks complete
-Fact indices built:               1 fact(s) (1 worker(s) used)
-Processing iKnow Indices...
-Complete
-Elapsed time:                  0.709338s
-Source expression time:        0.000173s
+Deleting existing cube...[0JExisting cube deleted.
+[0JBuilding fact table:              0 fact(s) updated.    0% tasks complete[0JFact table built:                 1 fact(s) (1 worker(s) used)
+[0JBuilding indices...               0 fact(s) processed.   0% tasks complete[0JFact indices built:               1 fact(s) (1 worker(s) used)
+[0JProcessing iKnow Indices...[0J
+[0JComplete
+Elapsed time:                  0.745210s
+Source expression time:        0.000151s
 Synchronize after build...
+
 Synchronizing cube [ISSUECUBE]
 No changes detected.
 Purging cache...
-Build completed: 2026-12-20 14:12:42
+Build completed: 2026-12-20 15:02:39
+
     SCO predefined cubes: built
 5/8 Business KPIs (SCO KPI API)
     ExpiringInventoryPct = 54
@@ -239,20 +244,24 @@ Replacing: CrunchCo/Revenue by basket.pivot
 Replacing: CrunchCo/Dock humidity by day.pivot
 Replacing: CrunchCo/Integration errors.pivot
 Replacing: CrunchCo/Monday Morning.dashboard
+
 Imported 8 items.
 Encountered 0 errors during import.
 Done. Open http://localhost:52773/crunchco/index.html
+
 SC>
+
 SC>
-COMMIT crunchco-clean:f507a1f
-time="2026-12-20T19:44:45+05:30" level=warning msg="HEALTHCHECK is not supported for OCI image format and will be ignored. Must use `docker` format"
---> ae4a6d8323e1
-Successfully tagged localhost/crunchco-clean:f507a1f
-ae4a6d8323e1d5507f3db2cd9c50a0ba1f50fb088b3b4af7ec13222eea695ebd
-build rc=0 in 202 s
-$ podman run -d --name wm-clean --memory 1500m --memory-swap 2500m -p 127.0.0.1:52795:52773 crunchco-clean:f507a1f --check-caps false
-2be51193d37064d6b07a79dae6421145ad98c6d702683a5e03c7d3e2ae08942e
+COMMIT crunchco-clean:8a28f7c
+time="2026-12-20T20:34:42+05:30" level=warning msg="HEALTHCHECK is not supported for OCI image format and will be ignored. Must use `docker` format"
+--> 0b1088088db7
+Successfully tagged localhost/crunchco-clean:8a28f7c
+0b1088088db73de94ed3e01347ca9f2fe99ccadbaaf1db7c99a900f651794d54
+build rc=0 in 189 s
+$ podman run -d --name wm-clean --memory 1500m --memory-swap 2500m -p 127.0.0.1:52795:52773 crunchco-clean:8a28f7c --check-caps false
+0831c83926d1893ca22ac99b0e583583aff5174ccc092b4563e301aaed0137c9
 health 200 after about 6 s
+
 $ BASE=http://127.0.0.1:52795 scripts/smoke.sh
 ok   200 http://127.0.0.1:52795/crunchco/api/health [j["status"]=="ok"]
 ok   401 http://127.0.0.1:52795/crunchco/api/lots/next/PART003 
@@ -288,29 +297,35 @@ ok   403 http://127.0.0.1:52795/crunchco/api/outlook [j["error"]["code"]=="BI_RE
 ok   403 http://127.0.0.1:52795/api/SC/scdata/v1/issues 
 SMOKE PASSED: 32 checks
 smoke rc=0
+
 $ podman exec wm-clean iris session IRIS -U SC '##class(CrunchCo.Tests.Run).Main()'   (last lines)
 unit rc=0
   Skipping deleting classes 
   (root) passed
+
 Use the following URL to view the result:
 All PASSED
-CRUNCHCO TESTS: 410 assertions passed, 0 failed
+CRUNCHCO TESTS: 547 assertions passed, 0 failed
+
 $ python3 tests/readme_numbers.py http://127.0.0.1:52795 --tests-log <unit test output>
-claims: 105 (105 found)
-numbers in the checked region: 455; named constants used: 38 kinds
+claims: 116 (116 found)
+numbers in the checked region: 520; named constants used: 40 kinds
 README NUMBERS: PASS
 readme_numbers rc=0
 $ python3 tests/readme_numbers.py http://127.0.0.1:52795 --plant   # control: must exit 1
 FAIL UNCHECKED 42       in: Sam saves 42 minutes a morning.
 README NUMBERS: FAIL (planted control)
 plant rc=1
+
 $ tests/e2e/run.sh http://127.0.0.1:52795
-ok   restore: its line CC-DRAFT-PART001-20261211-10 deleted
+ok   restore: its line CC-DRAFT-PART008-20261211-10 deleted
 ok   restore: issue HUM-LOC-WARE-001-DEMO-20261212100000 reads back as before (every field but lastUpdatedTime)
 ok   restore: the dashboard offers both buttons again
-E2E PASSED: 36 checks
+E2E PASSED: 44 checks
 e2e rc=0
+
 $ BASE=http://127.0.0.1:52795 scripts/poc.sh   (last lines)
   result=closed  issue status now: closed  (via SC.Core.API.KPI.IssueApiImpl.CloseIssue)
-PoC PASSED - decided from the dashboard, wrote a purchase order into SCO (CC-DRAFT-PART001-20261211), confirmed it persisted, and closed the humidity issue. As of 2026-12-11.
+
+PoC PASSED - decided from the dashboard, wrote a purchase order into SCO (CC-DRAFT-PART008-20261211), confirmed it persisted, and closed the humidity issue. As of 2026-12-11.
 poc rc=0
