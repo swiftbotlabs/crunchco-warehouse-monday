@@ -365,9 +365,6 @@ def csv_rows(name):
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "bi", "tableau", name), encoding="utf-8") as f:
         return sum(1 for _ in f) - 1
 CLAIMS += [
-    ("start here", "**362 open store orders** (782 baskets, **$40,342**, all 10 stores) can't ship from stock on hand for 3 SKUs, and the parts they wait for are on **48 inbound trucks already past their ETA**."
-        .replace("362", str(osum["ordersWaiting"]), 1).replace("782", str(osum["baskets"]), 1).replace("$40,342", usd(osum["value"]), 1)
-        .replace("all 10", "all %d" % osum["stores"], 1).replace("for 3 SKUs", "for %d SKUs" % osum["skus"], 1).replace("**48 inbound", "**%d inbound" % osum["overdueTrucks"], 1)),
     ("tableau extract", "(%d suppliers, %s shipments)" % (csv_rows("WhomToCall.csv"), "{:,}".format(csv_rows("SupplierShipment.csv")))),
 ]
 
@@ -399,6 +396,23 @@ GEN = {
         for x in oc["list"]] + ["", "%d of its %d waiting orders are already past their committed ship date: late in every option." % (ocl["wait"]["alreadyLate"], ocl["wait"]["orders"])]),
     "OPTIONS_TRIGGER": oc["why"].split(". ", 1)[1].split(" " + str(ocl["wait"]["alreadyLate"]) + " order")[0] if ". " in oc["why"] else oc["why"],
 }
+# the opening list of the README ("What the screen tells Sam this morning"), every line from the running app
+sups2 = [A[k] for k in sorted((k for k in A if A[k]["area"] == "suppliers" and A[k].get("supplier")), key=lambda k: A[k]["rank"])]
+sp = {r["supplier"]: r for r in m["suppliers"]}
+be = min(x["breakEvenDelayDays"] for x in oc["list"] if x["kind"] != "wait" and x["breakEvenDelayDays"] != "")
+GEN["SAM_LIST"] = "\n".join([
+    "1. **%s.** They missed the ship date we committed to; the lot API says which lot to pack for each." % A["overdue"]["title"],
+    "2. **%s.** Keep the dock doors shut and move cookies and candy canes away from them; the alert is an SCO Issue that Sam closes with one click and a note." % A["humidity"]["title"],
+    "3. **No purchase order for %s.** It is below its minimum, but the trucks due by %s cover the open orders: %s. An order placed anyway gets HTTP 409 COVERED_BY_INBOUND and nothing is written." % (
+        dcc["name"], shortday(dcc["requestedDelivery"]), GEN["RECHECK_CC"]),
+    "4. **Draft one purchase order: %s x %s** from %s, written into SCO and read back through SCO's own API." % (n(draft["quantity"]), draft["name"], draft["supplier"]),
+    "5. **Chase %s instead of paying for a rush.** %s open store orders can't ship from the shelf until trucks arrive; for %s, waiting keeps as many orders on time as reordering or rushing unless the late trucks slip %d more days." % (
+        oc["lateSupplier"], n(osum["ordersWaiting"]), dcc["name"], be),
+    "6. **Call %s and %s:** they miss both their own promises and the dates we asked for (%s%% / %s%% and %s%% / %s%%)." % (
+        sups2[0]["supplier"], sups2[1]["supplier"], sp[sups2[0]["supplier"]]["keptPct1"], sp[sups2[0]["supplier"]]["needPct1"],
+        sp[sups2[1]["supplier"]]["keptPct1"], sp[sups2[1]["supplier"]]["needPct1"]),
+])
+CLAIMS += [("sam list %d" % i, r) for i, r in enumerate(GEN["SAM_LIST"].split("\n"))]
 if "--emit" in ARGS:
     print(GEN[opt("--emit")])
     sys.exit(0)
