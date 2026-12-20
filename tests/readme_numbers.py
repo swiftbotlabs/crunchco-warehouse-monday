@@ -464,6 +464,7 @@ CONSTANTS = [
     (r"entries 4.6", "cross-reference to the whom-to-call dashboard entries 4-6"),
     (r"data resets every 6 hours", "online demo reset interval (demo/units/wm-demo-reset.timer)"),
     (r"`409 (COVERED_BY_INBOUND|STALE_PROPOSAL)`", "write-back status codes"),
+    (r"HTTP 409\b", "HTTP status code of the two refusals"),
     (r"for example 630 x \$2\.50 = \$1,575", "the hand-arithmetic example of CrunchCo.Tests.Cost (a fixed 630 x 2.50, not app data)"),
     (r"`shippingCost` is 0|\(25th percentile\)|take\s+3 more days|0 to 7 more days", "option model rules (Outlook.cls WHATIFDELAY, curve range; the data has no freight cost)"),
     (r"Task 1 KPI\)", "task number"),
