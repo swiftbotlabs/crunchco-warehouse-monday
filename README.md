@@ -501,7 +501,11 @@ follow (34 checks, [recorded run](tests/e2e/bi-recorded-run.txt)).
 `CrunchCo_BI.SupplierShipment` (one row per shipment), from the running app to `bi/tableau/*.csv`; the files in the
 repository are that export from a clean build (6 suppliers, 1,777 shipments). Tableau Public's web editor cannot open a
 live connection to a server on your machine, so it works from this extract; with Tableau Desktop, connect live instead
-to IRIS over ODBC or JDBC as the read-only login `bireader` (namespace `SC`) and pick the same two views.<!--TABLEAU--><!--/TABLEAU-->
+to IRIS over ODBC or JDBC as the read-only login `bireader` (namespace `SC`) and pick the same two views.<!--TABLEAU-->
+
+**[Sam's supplier calls on Tableau Public](https://public.tableau.com/app/profile/swift.bot.labs/viz/WarehouseMonday-Samssuppliercalls/Samssuppliercalls)**: *Whom to call* (suppliers ranked by the dashboard's call rule, with both percentages and the units and dollars on late trucks) and *Late shipments* (one row per shipment, days late against both dates). Click a supplier and the shipments narrow to it, so Sam sees whom to call and why before he picks up the phone.
+
+![Tableau: Sam's supplier calls](docs/screenshots/bi-tableau.png)<!--/TABLEAU-->
 
 ### 9. Shortage outlook: open orders waiting on a truck
 
@@ -772,7 +776,7 @@ Bonus claims for the contest, in the organisers' template (Bonus Title | Proof |
 | First article on Developer Community (2) | <!--ARTICLE-->[Five things I learned building on Supply Chain Orchestrator's KPI and Issue APIs](https://community.intersystems.com/post/five-things-i-learned-building-supply-chain-orchestrators-kpi-and-issue-apis)<!--/ARTICLE--> | <!--ARTICLE_ADDED-->+<!--/ARTICLE_ADDED--> |
 | Online demo (2) | <!--DEMO-->https://warehouse-monday.swiftbotlab.workers.dev (no sign-in: the page signs you in as a limited demo user; write-backs are real SCO writes; data resets every 6 hours; how it is hosted: [Online demo](#online-demo))<!--/DEMO--> | <!--DEMO_ADDED-->+<!--/DEMO_ADDED--> |
 | Complete the survey (1) | <!--SURVEY-->Completed on Dec 19, 2026 ([confirmation](docs/survey-submitted.png))<!--/SURVEY--> | <!--SURVEY_ADDED-->+<!--/SURVEY_ADDED--> |
-| Business Intelligence visualization (3) | <!--BI-->Not claimed yet: the organisers accept only Power BI and Tableau for this bonus (their answer under the technology-bonuses post, Dec 7). We ship an Apache Superset report on SCO's data in IRIS, because it answers Sam's question: the dashboard *Sam's supplier calls* lets him pick a supplier, review its late shipments against both dates, and see whom to call first ([section 8](#8-external-bi-apache-superset-on-scos-data)), and the same two views exported for Tableau ([Tableau](#tableau-sams-supplier-calls)).<!--/BI--> | <!--BI_ADDED-->-<!--/BI_ADDED--> |
+| Business Intelligence visualization (3) | <!--BI-->Tableau report on SCO's data in IRIS: [Sam's supplier calls on Tableau Public](https://public.tableau.com/app/profile/swift.bot.labs/viz/WarehouseMonday-Samssuppliercalls/Samssuppliercalls), built from the two IRIS views (`scripts/tableau-extract.sh`; live over ODBC/JDBC with Tableau Desktop); pick a supplier, review its late shipments against both dates, decide whom to call ([Tableau](#tableau-sams-supplier-calls)). Also an Apache Superset report on the same views ([section 8](#8-external-bi-apache-superset-on-scos-data))<!--/BI--> | <!--BI_ADDED-->+<!--/BI_ADDED--> |
 | Second article on Developer Community (1) | Spanish translation of the first article: [Cinco cosas que aprendí construyendo sobre las API de KPI e Issues de Supply Chain Orchestrator](https://es.community.intersystems.com/post/cinco-cosas-que-aprend%C3%AD-construyendo-sobre-las-api-de-kpi-e-issues-de-supply-chain) | + |
 
 ## Bugs we hit in SCO
