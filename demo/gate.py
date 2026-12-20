@@ -16,6 +16,7 @@ Env (from secrets/wm_demo.env, loaded by systemd EnvironmentFile):
 """
 import base64
 import hmac
+import json
 import ipaddress
 import http.client
 import http.server
@@ -33,6 +34,18 @@ DEMO_USER = "demo"
 DEMO_PW = os.environ.get("WM_DEMO_PW", "")
 HERE = os.path.dirname(os.path.abspath(__file__))
 BOOT_JS = open(os.path.join(HERE, "boot.js"), "rb").read()
+sys.path.append(HERE)  # -I leaves the script's own folder off sys.path; snapshot.py sits next to this file
+import snapshot  # noqa: E402
+
+PAGE_PATHS = ("/", "/crunchco", "/crunchco/", "/crunchco/index.html")
+PAGE_TTL = 60  # seconds a server-rendered page is reused; any write-back clears it
+_page_lock = threading.Lock()
+_page_done = threading.Condition(_page_lock)
+# html: last page built (kept as the fallback when a rebuild fails); gen: bumped by every write-back;
+# built_gen: the gen the page was built at; building: one rebuild at a time, others get the last page meanwhile
+_page_cache = {"at": -1e9, "html": None, "gen": 0, "built_gen": -1, "building": False, "fail_at": -1e9}
+PAGE_FAIL_TTL = 10  # after a failed rebuild, serve the last page for this long before trying again
+UPSTREAM_TIMEOUT = 8
 
 SEG = r"[A-Za-z0-9_-]{1,40}"
 STATIC = re.compile(r"^/crunchco/(index\.html|app\.js|app\.css)?$")
@@ -169,8 +182,11 @@ class Gate(http.server.BaseHTTPRequestHandler):
                     (query and not all(QUERY_PARAM.match(x) for x in query.split("&"))):
                 log("deny-path", client, method, raw[:80])
                 return self._deny()
-            if path in ("/", "/crunchco"):
-                return self._send(302, b"", extra={"Location": "/crunchco/index.html"})
+            if path in PAGE_PATHS and method in ("GET", "HEAD"):
+                if not rate_ok(client, False, False):
+                    log("rate", client, method, path)
+                    return self._deny(429, "The shared demo is busy. Try again in a minute.")
+                return self._page(method, client)
             if path == "/crunchco/demo-boot.js" and method in ("GET", "HEAD"):
                 return self._send(200, BOOT_JS, "text/javascript; charset=utf-8")
             write = method == "POST"
@@ -212,6 +228,13 @@ class Gate(http.server.BaseHTTPRequestHandler):
             except Exception:
                 pass
 
+    def _page(self, method, client):
+        page, how = cached_page()  # no API slot held: at most one rebuild runs, everyone else gets a built page
+        if page is None:
+            return self._deny(502, "Demo backend unavailable")
+        log("page", client, method, how, len(page))
+        self._send(200, page if method != "HEAD" else b"", "text/html; charset=utf-8")
+
     def _forward(self, method, path, query, body, client):
         host, port = UPSTREAM.rsplit(":", 1)
         conn = http.client.HTTPConnection(host, int(port), timeout=30)
@@ -238,8 +261,102 @@ class Gate(http.server.BaseHTTPRequestHandler):
         status = r.status
         if status == 401:  # never show a browser sign-in box; the demo login is broken if this happens
             status, data, ctype = 502, b'{"error":{"code":"DEMO_LOGIN","message":"Demo sign-in failed on the server."}}', "application/json"
+        if method == "POST" and status in (200, 201):
+            with _page_lock:  # held only for this bump, never during a rebuild
+                _page_cache["gen"] += 1
         log("ok", client, method, path, status, len(data))
         self._send(status, data if method != "HEAD" else b"", ctype, extra)
+
+
+def upstream_get(path, auth):
+    host, port = UPSTREAM.rsplit(":", 1)
+    conn = http.client.HTTPConnection(host, int(port), timeout=UPSTREAM_TIMEOUT)
+    headers = {"Accept": "application/json" if auth else "text/html", "Host": "localhost"}
+    if auth:
+        headers["Authorization"] = "Basic " + base64.b64encode(f"{DEMO_USER}:{DEMO_PW}".encode()).decode()
+    try:
+        conn.request("GET", path, headers=headers)
+        r = conn.getresponse()
+        return r.status, r.read(8 * 1024 * 1024)
+    finally:
+        conn.close()
+
+
+def build_page():
+    """index.html with the dashboard's numbers already in it (demo/snapshot.py), or the plain page if the API fails."""
+    st, tpl = upstream_get("/crunchco/index.html", False)
+    if st != 200:
+        raise RuntimeError(f"index {st}")
+    tpl = tpl.decode("utf-8")
+    st, mon = upstream_get("/crunchco/api/monday", True)
+    if st != 200:
+        raise RuntimeError(f"monday {st}")
+    monday = json.loads(mon)
+    outlook = lot = None
+    try:
+        st, out = upstream_get("/crunchco/api/outlook", True)
+        outlook = json.loads(out) if st == 200 else None
+        st, lb = upstream_get("/crunchco/api/lots/next/PART003", True)
+        lot = (st, json.loads(lb))
+    except (OSError, ValueError, http.client.HTTPException) as e:
+        log("snapshot-partial", type(e).__name__)
+    page, misses = snapshot.render_page(tpl, monday, outlook, lot)
+    if misses:
+        log("snapshot-misses", ",".join(misses))
+    return page.encode("utf-8")
+
+
+def plain_page():
+    st, tpl = upstream_get("/crunchco/index.html", False)
+    if st != 200:
+        return None
+    return tpl.replace(b'<script src="app.js"', b'<script src="/crunchco/demo-boot.js"></script>\n<script src="/crunchco/app.js"', 1) \
+              .replace(b'href="app.css"', b'href="/crunchco/app.css"', 1)
+
+
+def cached_page():
+    """The rendered page, rebuilt at most once a minute (or after a write-back), by one request at a time.
+    While a rebuild runs, or for a few seconds after one failed, other visitors get the last page built."""
+    c = _page_cache
+    with _page_lock:
+        now = time.monotonic()
+        fresh = c["html"] is not None and now - c["at"] < PAGE_TTL and c["built_gen"] == c["gen"]
+        if fresh:
+            return c["html"], "cache"
+        if c["html"] is not None and (c["building"] or now - c["fail_at"] < PAGE_FAIL_TTL):
+            return c["html"], "stale"
+        if c["building"]:  # first page ever is being built: wait for it, briefly
+            _page_done.wait(timeout=5 * UPSTREAM_TIMEOUT)
+            if c["html"] is not None:
+                return c["html"], "waited"
+            return plain_page_safe(), "plain"
+        c["building"] = True
+        gen = c["gen"]
+    page = err = None
+    try:
+        page = build_page()
+    except Exception as e:  # API down: keep serving the last good page (or the plain one); the browser retries via JS
+        err = e
+        log("snapshot-fail", type(e).__name__, str(e)[:60])
+    with _page_lock:
+        c["building"] = False
+        if page is not None:
+            c.update(html=page, at=time.monotonic(), built_gen=gen)
+        else:
+            c["fail_at"] = time.monotonic()
+        _page_done.notify_all()
+        if page is not None:
+            return page, "fresh"
+        if c["html"] is not None:
+            return c["html"], "last-good"
+    return plain_page_safe(), "plain"
+
+
+def plain_page_safe():
+    try:
+        return plain_page()
+    except (OSError, http.client.HTTPException):
+        return None
 
 
 class Server(http.server.ThreadingHTTPServer):

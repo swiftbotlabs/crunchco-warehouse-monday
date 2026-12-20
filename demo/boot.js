@@ -6,6 +6,7 @@
   document.addEventListener("DOMContentLoaded", function () {
     var out = document.getElementById("logout");
     if (out) { out.hidden = true; }
+    if (document.getElementById("demoBanner")) { return; }  // the gate already rendered the banner (demo/snapshot.py)
     var b = document.createElement("div");
     b.setAttribute("role", "note");
     b.style.cssText = "background:#fff4d6;color:#3d2c00;border-bottom:1px solid #e8c766;padding:8px 14px;font:14px/1.4 system-ui,sans-serif;text-align:center";
