@@ -642,7 +642,18 @@ How it is put on the internet is in [`demo/`](demo/), so you can check that noth
 
 ### IPM (into an existing SCO instance)
 
-The app is an IPM module (`module.xml`). In the `SC` namespace of an SCO instance with IPM installed:
+The app is an IPM module (`module.xml`). The SCO Community image ships without IPM, so on a fresh instance it takes
+three setup lines first (skip the ones your instance already has), in a terminal (`iris session IRIS -U %SYS`):
+
+```objectscript
+// 1. install IPM (the official installer from the community registry)
+set r=##class(%Net.HttpRequest).%New(),r.Server="pm.community.intersystems.com",r.SSLConfiguration="ISC.FeatureTracker.SSL.Config" do r.Get("/packages/zpm/latest/installer"),$system.OBJ.LoadStream(r.HttpResponse.Data,"c")
+// 2. make it available in the SC namespace
+zpm "enable -map -namespaces SC"
+// 3. point the SC namespace at the community registry
+zn "SC"
+zpm "repo -r -n registry -url https://pm.community.intersystems.com/"
+```
 
 <!--IPM_INSTALL-->
 
@@ -661,9 +672,17 @@ zpm "load /path/to/warehouse-monday -v"
 ```
 
 It compiles the `CrunchCo` package, copies `data/`, `kpi/` and `web/` to `<mgr>/crunchco/`, and runs the installer.
-**Check it worked:** the command ends with `[SC|crunchco-warehouse-monday] Activate SUCCESS`, `zpm "list"` shows
-`crunchco-warehouse-monday 1.0.2`, and `scripts/smoke.sh` passes. (In SCO, IPM must be enabled for the SC namespace
-first: `zn "%SYS"  zpm "enable -map -namespaces SC"`.)
+**Check it worked:** the command ends with `[SC|crunchco-warehouse-monday] Activate SUCCESS` and no `ERROR!` line after
+it, `zpm "list"` shows `crunchco-warehouse-monday` with the version in `module.xml` (1.0.2), and
+`curl -u <user>:<password> http://<host>:<port>/crunchco/api/health` answers 200. (On a fresh Community image the
+predefined passwords are expired; change them, or for a throwaway test instance run
+`do ##class(Security.Users).UnExpireUserPasswords("*")` in `%SYS`, as the Docker build does.) The recorded run from a
+fresh SCO container, registry and clone both: [`tests/ipm-install-run.txt`](tests/ipm-install-run.txt).
+
+Version 1.0.2 fixes an IPM-only failure: on a fresh instance, `zpm "install"` reported `Activate SUCCESS` and then
+`ERROR! <COMMAND>LoadNewModule+170^%IPM.Utils.Module.1 *NoTransaction`, because SCO's predefined cube build inside the
+installer ends the transaction IPM wraps the install in. The installer now puts the transaction level back after each
+step (`CrunchCo.Setup.Installer.KeepTLevel`), and retries SCO's cube build when SCO's own task holds the cube lock.
 
 ### What the installer does
 

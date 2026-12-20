@@ -9,6 +9,9 @@ Parameter PRODUCTION = "SC.Core.BP.SCDefaultProduction";
 ClassMethod Run(appDir As %String = "/home/irisowner/crunchco", verbose As %Boolean = 1) As %Status
 {
     set sc = $$$OK
+    // IPM runs this inside its own transaction and commits it afterwards; some SCO calls below end the caller's
+    // transaction, and IPM's commit then fails with <COMMAND> ... *NoTransaction. Each step puts $TLEVEL back.
+    set tl = $tlevel
     try {
         do ..Log(verbose, "0/8 Web applications /crunchco and /crunchco/api, TLS config for Open-Meteo")
         $$$ThrowOnError(..SystemSetup(appDir))
@@ -20,16 +23,19 @@ ClassMethod Run(appDir As %String = "/home/irisowner/crunchco", verbose As %Bool
         set r = {}.%FromJSON(##class(CrunchCo.Setup.Loader).LoadAll(appDir_"/data/dataset", verbose))
         if 'r.ok $$$ThrowStatus($$$ERROR($$$GeneralError, "Dataset load reported errors"))
 
+        do ..KeepTLevel(tl, verbose)
         do ..Log(verbose, "2/8 Settings")
         // readings stored before v1.1 used the key location|time; they are now location|source|time
         &sql(DELETE FROM CrunchCo_Data.HumidityReading WHERE uid NOT LIKE '%|%|%')
         set ^CrunchCo.Config("weatherFile") = appDir_"/data/weather/open-meteo-harrisburg-recorded.json"
         set ^CrunchCo.Config("demoWeatherFile") = appDir_"/data/weather/open-meteo-harrisburg-dec2020-replay.json"
 
+        do ..KeepTLevel(tl, verbose)
         do ..Log(verbose, "3/8 Weather in the current mode ("_##class(CrunchCo.Config).WeatherMode()_"; demo = replay aligned with the as-of date)")
         set h = ##class(CrunchCo.Humidity.Pipeline).RunOnce("auto")
         do ..Log(verbose, "    "_h.stored.stored_" hourly readings, "_h.spells.%Size()_" damp spell(s)")
 
+        do ..KeepTLevel(tl, verbose)
         do ..Log(verbose, "4/8 Building cubes")
         for cube = "CrunchCoSupplierDelivery", "CrunchCoSupplierDelivered", "CrunchCoInventory", "CrunchCoSalesOrders", "CrunchCoSalesLines", "CrunchCoHumidity", "CrunchCoIntegrationEvents" {
             $$$ThrowOnError(##class(%DeepSee.Utils).%BuildCube(cube, 0, 0))
@@ -37,11 +43,21 @@ ClassMethod Run(appDir As %String = "/home/irisowner/crunchco", verbose As %Bool
         }
         // the predefined SCO cubes too, so SCO's own UI and the Analyzer have data
         set st = ##class(SC.Core.Tasks.BuildCubes).%New().OnTask()
+        // on a fresh instance SCO's own task may be building the same cube at that moment (ERROR #20005, cube lock): wait, retry
+        for try = 1:1:3 {
+            quit:$$$ISOK(st)
+            quit:$system.Status.GetErrorText(st)'["#20005"
+            do ..KeepTLevel(tl, 0)
+            hang 10
+            set st = ##class(SC.Core.Tasks.BuildCubes).%New().OnTask()
+        }
         do ..Log(verbose, "    SCO predefined cubes: "_$select($$$ISOK(st): "built", 1: $system.Status.GetErrorText(st)))
 
+        do ..KeepTLevel(tl, verbose)
         do ..Log(verbose, "5/8 Business KPIs (SCO KPI API)")
         $$$ThrowOnError(..InstallKpis(appDir_"/kpi", verbose))
 
+        do ..KeepTLevel(tl, verbose)
         do ..Log(verbose, "6/8 KPI issues (SCO Issue Management)")
         new %request, %response
         set %request = ##class(%CSP.Request).%New(), %response = ##class(%CSP.Response).%New()
@@ -50,9 +66,11 @@ ClassMethod Run(appDir As %String = "/home/irisowner/crunchco", verbose As %Bool
             do ..Log(verbose, "    "_kpi_": "_$select($isobject(res): res.%ToJSON(), 1: res))
         }
 
+        do ..KeepTLevel(tl, verbose)
         do ..Log(verbose, "7/8 Humidity integration in the SCO production")
         $$$ThrowOnError(..InstallProduction())
 
+        do ..KeepTLevel(tl, verbose)
         do ..Log(verbose, "8/8 IRIS BI dashboard, and the read-only SQL login for external BI tools (bireader)")
         $$$ThrowOnError(##class(CrunchCo.BI.Dashboard).Install())
         // only when a password is given (the Docker build sets one): an IPM install into an existing SCO instance
@@ -63,12 +81,23 @@ ClassMethod Run(appDir As %String = "/home/irisowner/crunchco", verbose As %Bool
         } else {
             do ..Log(verbose, "    BI_PASSWORD not set: no bireader login (see README section 8; ##class(CrunchCo.Setup.Installer).BIReader(pw))")
         }
+        do ..KeepTLevel(tl, verbose)
         do ..Log(verbose, "Done. Open http://localhost:52773/crunchco/index.html")
     } catch ex {
         set sc = ex.AsStatus()
         do ..Log(1, "SETUP FAILED: "_$system.Status.GetErrorText(sc))
     }
+    do ..KeepTLevel(tl, 0)
     quit sc
+}
+
+/// Put the transaction level back to what the caller had (see Run).
+ClassMethod KeepTLevel(tl As %Integer, verbose As %Boolean = 1)
+{
+    quit:$tlevel=tl
+    do ..Log(verbose, "    (transaction level "_$tlevel_" after this step, restored to "_tl_")")
+    while $tlevel > tl { tcommit }
+    while $tlevel < tl { tstart }
 }
 
 /// Create or update every KPI definition in dir (*.json) through SC.Core.API.KPI.KpiApiImpl,
