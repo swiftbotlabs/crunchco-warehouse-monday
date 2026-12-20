@@ -56,7 +56,8 @@ SAMPLE = {
                                 "committedDelivery": "2026-12-17", "daysOverdue": 7, "value": 54.99}], "overdueValue": 8673},
     "actions": [{"rank": 1, "severity": 3, "area": "orders", "title": "Ship 93 overdue store orders ($8,673)", "detail": "d", "link": "javascript:alert(1)",
                  "cost": {"units": 173, "unitLabel": "baskets", "usd": 8673, "usdLabel": "store order value", "deadline": "2026-12-11", "today": True,
-                          "deadlineLabel": "x", "math": ["a"]}, "act": {"kind": "closeIssue", "label": "Done"}, "drafts": [{"quantity": 630, "name": "Candy Canes"}]}],
+                          "deadlineLabel": "x", "math": ["a"]}, "act": {"kind": "closeIssue", "label": "Done"}, "drafts": [{"quantity": 0, "name": "Candy Canes", "verdict": "covered", "recheck": {"summary": "Re-checked live: no PO needed"}},
+                                                                     {"quantity": 360, "name": "Dark Chocolate Santas", "verdict": "short", "recheck": {"summary": "still short by 358"}}]}],
     "suppliers": [{"supplier": "Golden Oven Bakery", "delivered": 292, "keptPct1": 56.5, "needPct1": 63.7}],
     "supplierWeeks": [{"week": "2026W48", "keptPct": 70, "needPct": 84, "delivered": 648}],
     "humidity": {"mode": "demo", "fetchedAt": "2026-12-11T07:00", "threshold": 65, "severe": 80, "dockTempC": 13,
@@ -70,7 +71,15 @@ SAMPLE = {
 OUTLOOK = {"summary": {"ordersWaiting": 362, "baskets": 782, "value": 40342, "stores": 10, "skus": 3, "inTransitTrucks": 110, "overdueTrucks": 48,
                        "overdueTrucksForShortParts": 13, "firstShortDate": "2026-12-09"},
            "skus": [{"name": "Candy Canes", "onHand": 70, "openOrderDemand": 676, "ordersWaiting": 280, "firstShortDate": "2026-12-09",
-                     "inboundTrucks": [{"units": 280, "late": 1, "status": "past its ETA (Dec 8)"}]}],
+                     "inboundTrucks": [{"units": 280, "late": 1, "status": "past its ETA (Dec 8)"}],
+                     "options": {"shortfallUnits": 606, "whatIfDelayDays": 3, "recommended": "wait", "lateSupplier": "Harvest Hollow Nut Co.",
+                                 "why": "No other option keeps more orders on time",
+                                 "list": [{"kind": "wait", "label": "Wait for the trucks on the road", "arrives": "", "arrivesNote": "late trucks", "extraSpendUsd": 0,
+                                           "spendNote": "nothing extra", "savable": 265, "onTimeBestCase": 256, "onTimeIfLate": 226, "lateValueIfLate": 4754, "breakEvenDelayDays": ""},
+                                          {"kind": "rush", "label": "Ask Harvest Hollow Nut Co. to rush 610 more", "arrives": "2026-12-15", "arrivesNote": "fastest quarter",
+                                           "extraSpendUsd": 1525, "spendNote": "610 x $2.50", "savable": 265, "onTimeBestCase": 256, "onTimeIfLate": 226,
+                                           "lateValueIfLate": 4754, "breakEvenDelayDays": 4}],
+                                 "curve": [{"delayDays": 0, "wait": 256, "rush": 256}, {"delayDays": 4, "wait": 221, "rush": 226}]}}],
            "orders": [{"store": "EVERGREEN GROCERS", "committedShip": "2026-12-09", "overdue": 1, "baskets": 2, "value": 99.98,
                        "shortParts": [{"name": "Candy Canes", "truckStatus": "past its ETA (Dec 8)"}]}]}
 LOT = (200, {"lot": {"lotId": "111f92ef", "quantity": 2960, "uom": "Each", "expirationDate": "2027-01-11", "daysToExpiry": 31},
@@ -84,6 +93,8 @@ expect("sample: outlook 362", "<strong>362</strong>" in page)
 expect("sample: no sign-in form", "Sign in to Warehouse Monday" not in page and 'type="password"' not in page)
 expect("sample: no Loading line", "Loading the warehouse" not in page)
 expect("sample: javascript: link dropped", "javascript:" not in page)
+expect("sample: options rendered with the recommendation", 'Do: Wait for the trucks on the road' in page and "4+ days" in page and '<h3 class="subh" id="outOptH">' in page)
+expect("sample: covered draft says no PO, short draft keeps its (disabled) button", "No PO needed for Candy Canes" in page and "Draft PO: 360 &times; Dark Chocolate Santas" in page)
 
 # 2. every string attacker-shaped: no tag or on* attribute gets through
 for name, m, o, lot in (("monday", poison(SAMPLE), OUTLOOK, LOT), ("outlook", SAMPLE, poison(OUTLOOK), LOT),

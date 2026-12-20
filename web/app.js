@@ -206,11 +206,14 @@
       h += '<button type="button" class="btn small" data-wb="close" data-a="' + i + '">' + esc(a.act.label) + "</button>";
     }
     (a.drafts || []).forEach(function (d, j) {
-      if (d.existing) {
+      if (!d.existing && d.verdict === "covered") {
+        h += '<div class="covered">No PO needed for ' + esc(d.name) + ": " + esc((d.recheck || {}).summary) + "</div>";
+      } else if (d.existing) {
         h += '<div class="done">Draft PO <code>' + esc(d.existing.uid) + "</code> is in SCO: " + esc(fmt(d.existing.quantity)) + " &times; " + esc(d.name) +
           " from " + esc(d.existing.supplier) + ", for " + esc(day(d.existing.requestedDelivery)) + "</div>";
       } else {
-        h += '<button type="button" class="btn small ghost" data-wb="draft" data-a="' + i + '" data-d="' + j + '">Draft PO: ' + esc(fmt(d.quantity)) + " &times; " + esc(d.name) + "</button>";
+        h += '<button type="button" class="btn small ghost" data-wb="draft" data-a="' + i + '" data-d="' + j + '">Draft PO: ' + esc(fmt(d.quantity)) + " &times; " + esc(d.name) + "</button>" +
+          (d.recheck ? '<p class="hint recheck">' + esc(d.recheck.summary) + "</p>" : "");
       }
     });
     return h ? '<div class="wb" id="wb' + i + '">' + h + '<div class="wb-panel" hidden></div></div>' : "";
@@ -244,6 +247,8 @@
         msg.className = "wb-msg err";
         msg.textContent = (r.body && r.body.error ? r.body.error.message + " (" + r.body.error.code + ")" : "Failed (HTTP " + r.status + ")");
         ok.disabled = false; ok.textContent = "Try again";
+        // the server re-checked and the numbers moved: show the fresh proposal
+        if (r.status === 409 && r.body && r.body.error && /^(STALE_PROPOSAL|COVERED_BY_INBOUND)$/.test(r.body.error.code)) { ok.hidden = true; setTimeout(load, 4000); }
       }
     }).catch(function (e) {
       if (e.message !== "401") { msg.className = "wb-msg err"; msg.textContent = "Could not reach the API."; ok.disabled = false; ok.textContent = "Try again"; }
@@ -267,10 +272,12 @@
     } else {
       var d = a.drafts[+b.getAttribute("data-d")];
       confirmPanel(box, "This creates a <strong>draft</strong> purchase order <code>" + esc(d.uid) + "</code> in SCO: " + esc(fmt(d.quantity)) + " &times; " + esc(d.name) +
-        " (the gap to the minimum, rounded up to 10) from <strong>" + esc(d.supplier) + "</strong>, the supplier that keeps its delivery promises best (" + esc(fmt(d.supplierKeptPct, 1)) + "%), requested for " +
-        esc(day(d.requestedDelivery)) + ", about " + esc(money(d.value)) + ". It stays a draft until a buyer releases it.", null, "Create the draft PO", function (note, msg, ok) {
-          writeBack("/actions/draft-po", { item: d.item }, msg, ok, function (r) {
-            return (r.result === "alreadyDrafted" ? "Already in SCO: " : "Created in SCO: ") + r.purchaseOrder.uid + " (" + r.purchaseOrder.status + ").";
+        " (what is still missing to the minimum on the requested day, rounded up to 10) from <strong>" + esc(d.supplier) + "</strong>, the supplier that keeps its delivery promises best (" + esc(fmt(d.supplierKeptPct, 1)) + "%), requested for " +
+        esc(day(d.requestedDelivery)) + ", about " + esc(money(d.value)) + ". It stays a draft until a buyer releases it. " +
+        "Before it writes, the server checks stock, open orders and truck ETAs again and writes nothing if the numbers moved.", null, "Create the draft PO", function (note, msg, ok) {
+          writeBack("/actions/draft-po", { item: d.item, expectQuantity: d.quantity }, msg, ok, function (r) {
+            return (r.result === "alreadyDrafted" ? "Already in SCO: " : "Created in SCO: ") + r.purchaseOrder.uid + " (" + r.purchaseOrder.status + ")." +
+              (r.recheck ? " " + r.recheck.summary : "");
           });
         });
     }
@@ -341,6 +348,7 @@
     if (!s.ordersWaiting) {
       $("outLead").innerHTML = "Every open store order can be filled from stock on hand or inbound stock that has already arrived. Nothing is waiting on a truck.";
       $("outSkus").innerHTML = ""; $("outOrders").innerHTML = ""; $("outOrdersH").hidden = true;
+      $("outOpts").innerHTML = ""; $("outOptH").hidden = true;
       return;
     }
     $("outLead").innerHTML = "<strong>" + fmt(s.ordersWaiting) + "</strong> open store orders (" + fmt(s.baskets) +
@@ -359,6 +367,39 @@
           "<td>" + fmt(units) + " units on " + (k.inboundTrucks || []).length + " trucks" +
           (overdue ? ' <span class="tag red">' + overdue + " past ETA</span>" : "") + "</td></tr>";
       }).join("") + "</tbody>";
+    // options per SKU: wait / reorder / rush (same HTML as demo/snapshot.py render_options)
+    var names = { wait: "Wait", reorder: "Reorder", rush: "Rush" };
+    var opts = skus.map(function (k) {
+      var op = k.options || {}, lst = op.list || [];
+      if (!lst.length) return "";
+      var rec = lst.filter(function (x) { return x.kind === op.recommended; })[0] || {};
+      var curve = op.curve || [], kinds = lst.map(function (x) { return x.kind; });
+      var rows = lst.map(function (x) {
+        var isRec = x.kind === op.recommended, sav = fmt(x.savable), be = x.breakEvenDelayDays, note = x.spendNote || "";
+        return "<tr" + (isRec ? " class=rec" : "") + "><td><strong>" + esc(x.label) + "</strong>" + (isRec ? ' <span class="tag green">recommended</span>' : "") +
+          '<div class="hint">' + esc(x.arrivesNote) + "</div></td><td>" + esc(day(x.arrives) || "on the road") + "</td>" +
+          "<td class=num>" + money(x.extraSpendUsd) + (note && x.kind !== "wait" ? '<div class="hint">' + esc(note) + "</div>" : "") + "</td>" +
+          "<td class=num>" + fmt(x.onTimeBestCase) + " of " + sav + "</td>" +
+          "<td class=num>" + fmt(x.onTimeIfLate) + " of " + sav + '<div class="hint">' + money(x.lateValueIfLate) + " late</div></td>" +
+          "<td>" + (x.kind === "wait" ? "&mdash;" : (be !== "" && be !== null && be !== undefined ? esc(fmt(be)) + "+ days" : "not within 21 days")) + "</td></tr>";
+      }).join("");
+      var differs = curve.some(function (pt) { return kinds.some(function (kd) { return pt[kd] !== pt[kinds[0]]; }); });
+      var ctext = curve.length && differs
+        ? "Orders on time as the late trucks slip 0 to " + (curve.length - 1) + " more days: " + kinds.map(function (kd) {
+            return esc(names[kd] || kd) + " " + curve.map(function (pt) { return fmt(pt[kd]); }).join(" &middot; ");
+          }).join(" | ")
+        : "Every option keeps the same " + fmt(lst[0].onTimeIfLate) + " orders on time even if the late trucks slip " + (curve.length ? curve.length - 1 : 0) + " more days.";
+      return '<div class="opt"><p class="opt-h"><strong>' + esc(k.name) + "</strong>: " + fmt(op.shortfallUnits) + " units short &middot; " +
+        '<span class="tag green">Do: ' + esc(rec.label) + "</span></p>" +
+        '<p class="defs">' + esc(op.why) + "</p>" +
+        '<div class="table-wrap"><table class="tbl" aria-label="Options for ' + esc(k.name) + '"><thead><tr><th>Option</th><th>Stock here</th>' +
+        "<th class=num>Extra spend</th><th class=num>On time, late trucks come tomorrow</th>" +
+        "<th class=num>On time, they take " + fmt(op.whatIfDelayDays) + " more days</th><th>Beats waiting if they slip</th></tr></thead>" +
+        "<tbody>" + rows + "</tbody></table></div>" +
+        '<p class="hint curve">' + ctext + "</p></div>";
+    }).join("");
+    $("outOpts").innerHTML = opts;
+    $("outOptH").hidden = !opts;
     // orders table
     $("outOrdersH").hidden = false;
     $("outOrders").innerHTML = "<thead><tr><th>Store</th><th>Committed ship</th><th class=num>Baskets</th><th class=num>Value</th>" +

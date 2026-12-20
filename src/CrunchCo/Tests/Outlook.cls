@@ -98,4 +98,57 @@ Method TestCounts()
     do $$$AssertEquals(o.skus.%Get(0).ordersWaiting + o.skus.%Get(1).ordersWaiting + o.skus.%Get(2).ordersWaiting, 589, "280 + 130 + 179 = 589 order-part rows")
 }
 
+
+/// The options for each short SKU (wait / reorder / rush): extra stock can only help, the curve matches the
+/// table, the break-even delay is exact, and a positive control (stock arriving today) saves every order.
+Method TestOptions()
+{
+    set asOfH = ##class(CrunchCo.Config).AsOfH(), m = ..Model()
+    set it = m.skus.%GetIterator()
+    while it.%GetNext(, .k) {
+        set op = k.options, nm = k.name, w = op.list.%Get(0)
+        do $$$AssertEquals(w.kind, "wait", nm_": the first option is to wait")
+        do $$$AssertEquals(w.extraSpendUsd, 0, nm_": waiting costs nothing extra")
+        do $$$AssertEquals(op.list.%Size(), 3, nm_": three options")
+        set i2 = op.list.%GetIterator()
+        while i2.%GetNext(, .x) {
+            do $$$AssertTrue((x.onTimeIfLate <= x.onTimeBestCase) && (x.onTimeBestCase <= x.savable), nm_" / "_x.kind_": on time if late <= on time best case <= savable")
+            do $$$AssertTrue((x.onTimeIfLate >= w.onTimeIfLate) && (x.onTimeBestCase >= w.onTimeBestCase), nm_" / "_x.kind_": extra stock never makes an order later than waiting")
+            do $$$AssertEquals(x.orders, w.orders, nm_" / "_x.kind_": same orders in every option")
+            do $$$AssertEquals(op.curve.%Get(op.whatIfDelayDays).%Get(x.kind), x.onTimeIfLate, nm_" / "_x.kind_": the curve at "_op.whatIfDelayDays_" days matches the table")
+            continue:x.kind="wait"
+            do $$$AssertTrue(x.supplier '= "", nm_" / "_x.kind_": names a supplier")
+            do $$$AssertTrue(x.extraSpendUsd > 0, nm_" / "_x.kind_": costs the goods")
+            do $$$AssertEquals(x.units # 10, 0, nm_" / "_x.kind_": rounded up to 10")
+            do $$$AssertTrue(x.units >= op.shortfallUnits, nm_" / "_x.kind_": covers the shortfall")
+            set be = x.breakEvenDelayDays
+            if be '= "" {
+                set a1 = ##class(CrunchCo.API.Outlook).OptionAt(k.part, $zdateh(x.arrives, 3), be), w1 = ##class(CrunchCo.API.Outlook).OptionAt(k.part, "", be)
+                do $$$AssertTrue(a1 > w1, nm_" / "_x.kind_": at "_be_" more days it beats waiting ("_a1_" vs "_w1_")")
+                if be > 0 {
+                    set a0 = ##class(CrunchCo.API.Outlook).OptionAt(k.part, $zdateh(x.arrives, 3), be - 1), w0 = ##class(CrunchCo.API.Outlook).OptionAt(k.part, "", be - 1)
+                    do $$$AssertTrue(a0 <= w0, nm_" / "_x.kind_": at "_(be - 1)_" days it does not ("_a0_" vs "_w0_")")
+                }
+            }
+        }
+        set reorder = op.list.%Get(1)
+        do $$$AssertEquals(reorder.kind, "reorder", nm_": the second option reorders")
+        do $$$AssertTrue(reorder.supplier '= op.lateSupplier, nm_": the reorder goes to another supplier than the late one")
+        // the curve never goes up for waiting: later trucks never save more orders
+        for d = 1:1:op.curve.%Size() - 1 { do $$$AssertTrue(op.curve.%Get(d).wait <= op.curve.%Get(d - 1).wait, nm_": waiting, "_d_" days is no better than "_(d - 1)) }
+        // positive control: stock that arrived today puts every order that can still ship on time
+        do $$$AssertEquals(##class(CrunchCo.API.Outlook).OptionAt(k.part, asOfH, 7), w.savable, nm_": control: stock here today -> all "_w.savable_" on time even if the trucks take 7 more days")
+    }
+    // pinned for Candy Canes
+    set k = m.skus.%Get(0), op = k.options, w = op.list.%Get(0)
+    do $$$AssertEquals(k.part, "PART001", "Candy Canes lead the outlook")
+    do $$$AssertEquals(w.alreadyLate, 15, "Candy Canes: 15 waiting orders are already past their committed ship date")
+    do $$$AssertEquals(w.savable, 265, "Candy Canes: 265 can still ship on time")
+    do $$$AssertEquals(w.onTimeBestCase, 256, "Candy Canes: 256 ship on time if the late trucks come tomorrow")
+    do $$$AssertEquals(w.onTimeIfLate, 226, "Candy Canes: 226 if they take 3 more days")
+    do $$$AssertEquals(op.recommended, "wait", "Candy Canes: no option beats waiting at 3 more days, so spend nothing")
+    do $$$AssertEquals(op.list.%Get(2).breakEvenDelayDays, 4, "Candy Canes: rushing beats waiting once the late trucks slip 4 days")
+    do $$$AssertEquals(m.plan.spendUsd, 0, "the plan spends nothing extra")
+}
+
 }

@@ -115,8 +115,10 @@ def main():
     need(st == 200, "GET /crunchco/api/monday answers 200")
     close_a = next((a for a in m["actions"] if a.get("act", {}).get("kind") == "closeIssue"), None)
     need(close_a is not None, "Do this first has a close-the-issue entry (%s)" % (close_a or {}).get("title", "-"))
-    draft = next((d for a in m["actions"] for d in a.get("drafts", []) if not d.get("existing")), None)
-    need(draft is not None, "Do this first offers a draft PO (%s)" % (draft and "%d x %s" % (draft["quantity"], draft["name"])))
+    draft = next((d for a in m["actions"] for d in a.get("drafts", []) if not d.get("existing") and d.get("verdict") == "short"), None)
+    need(draft is not None, "Do this first offers a draft PO for a part still short after the re-check (%s)" % (draft and "%d x %s" % (draft["quantity"], draft["name"])))
+    covered = next((d for a in m["actions"] for d in a.get("drafts", []) if not d.get("existing") and d.get("verdict") == "covered"), None)
+    need(covered is not None and covered["quantity"] == 0, "the re-check finds a part below its minimum that the trucks due in time cover (%s)" % (covered or {}).get("name"))
     uid, note = close_a["act"]["issueId"], close_a["act"]["note"]
     before = issue(uid)
     need(before is not None and before.get("status") == "open", "SCO data API: issue %s is open before the test" % uid)
@@ -162,7 +164,17 @@ def main():
                    "uid => Array.isArray(window.__actions) && window.__actions.length > 0 && !window.__actions.some(a => a.act && a.act.issueId === uid)",
                    arg=uid, timeout=15000)
 
-            # 2c. draft the purchase order
+            # 2c. the covered part shows "No PO needed" and no button; the server refuses a PO for it anyway
+            need(page.locator(".wb .covered", has_text="No PO needed for " + covered["name"]).count() == 1, 'browser: "No PO needed for %s" is shown' % covered["name"])
+            need(page.locator("button[data-wb=draft]", has_text=covered["name"]).count() == 0, "browser: no Draft PO button for %s" % covered["name"])
+            st, j = http("POST", "/crunchco/api/actions/draft-po", {"item": covered["item"]})
+            need(st == 409 and j["error"]["code"] == "COVERED_BY_INBOUND", "API: draft-po for %s -> 409 COVERED_BY_INBOUND" % covered["item"])
+            st, j = http("POST", "/crunchco/api/actions/draft-po", {"item": draft["item"], "expectQuantity": draft["quantity"] - 10})
+            need(st == 409 and j["error"]["code"] == "STALE_PROPOSAL", "API: draft-po confirmed at %d (not %d) -> 409 STALE_PROPOSAL" % (draft["quantity"] - 10, draft["quantity"]))
+            need(http("GET", SCDATA + "/purchaseorders/" + covered["uid"])[0] == 404 and http("GET", SCDATA + "/purchaseorders/" + po_uid)[0] == 404,
+                 "SCO data API: neither refusal wrote a purchase order")
+
+            # 2d. draft the purchase order
             label = "Draft PO: %s × %s" % ("{:,}".format(draft["quantity"]), draft["name"])
             btn = page.locator("button[data-wb=draft]", has_text=label)
             need(btn.count() == 1, 'browser: button "%s" is there' % label)
@@ -175,7 +187,9 @@ def main():
                 panel.locator("[data-ok]").click()
             r = resp.value
             body = r.json()
+            need(json.loads(r.request.post_data or "{}").get("expectQuantity") == draft["quantity"], "browser: the POST carries the confirmed quantity %d" % draft["quantity"])
             need(r.status == 201 and body.get("result") == "drafted" and body["purchaseOrder"]["uid"] == po_uid, "browser: POST draft-po -> 201 drafted %s" % po_uid)
+            need((body.get("recheck") or {}).get("verdict") == "short", "browser: the answer carries the server's re-check (still short)")
             waited("browser: the panel shows a success message", page.wait_for_function, "document.querySelector('.wb-panel .wb-msg.ok') !== null", timeout=10000)
             need(("Created in SCO: %s (Draft)." % po_uid) in panel.locator(".wb-msg").inner_text(), "browser: the panel says Created in SCO: %s (Draft)." % po_uid)
             waited("browser: the list reloaded and shows 'Draft PO %s is in SCO'" % po_uid,

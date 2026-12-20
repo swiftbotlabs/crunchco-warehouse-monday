@@ -110,7 +110,9 @@ asof = m["asOf"]
 asof_d = date.fromisoformat(asof)
 hum = m["humidity"]
 iss = hum["openIssues"][0] if hum["openIssues"] else {}
-draft = next(d for d in A["stock"]["drafts"] if d["item"] == worst["item"])
+drafts = A["stock"]["drafts"]
+draft = next(d for d in drafts if d.get("verdict") == "short")      # the one item the re-check still finds short
+dcc = next(d for d in drafts if d["item"] == worst["item"])           # the worst on the shelf (Candy Canes): covered
 lot = get("/crunchco/api/lots/next/PART003")
 lt = m["lateTrucks"]                                 # late-truck reconciliation, from the dashboard API
 ol = get("/crunchco/api/outlook")                    # shortage outlook (section 9)
@@ -273,7 +275,7 @@ CLAIMS = [
     ("dock temp", "a dock temperature of **%s" % ("{:g}".format(hum["dockTempC"]))),
     ("threshold", "**Threshold: %d%% dock RH**" % hum["threshold"]),
     ("severe", "**Severe: %d%%**" % hum["severe"]),
-    ("draft section 6", "**Draft PO: %s x Candy Canes**" % n(draft["quantity"])),
+    ("draft section 6", "**Draft PO: %s x %s** (one per item" % (n(draft["quantity"]), draft["name"])),
     ("section 7 control", "70 Candy Canes at %s a day run short on day 1" % r2(cc_need)),
 ]
 # the supplier table of section 1, one row per supplier, from the two KPI breakdowns
@@ -289,7 +291,6 @@ CLAIMS += [
     ("snapshot stock", "next to the %d %s stock" % (asof_d.day, asof_d.strftime("%B"))),
     ("demo clock", "the demo clock, %s %d %s %d %s" % (asof_d.strftime("%a"), asof_d.day, asof_d.strftime("%b"), asof_d.year, hum["demoClock"][11:16])),
     ("demo clock 2", "lined up with %d %s %s" % (asof_d.day, asof_d.strftime("%b"), hum["demoClock"][11:16])),
-    ("section 7 example", "for example %s x $%s = %s" % (n(draft["quantity"]), r2(inv["Candy Canes (12 ct)"]["unitCost"]), usd(Decimal(draft["quantity"]) * Decimal(str(inv["Candy Canes (12 ct)"]["unitCost"]))))),
 ]
 if opt("--tests-log"):
     t = re.search(r"CRUNCHCO TESTS: (\d+) assertions passed, (\d+) failed", open(opt("--tests-log"), errors="replace").read())
@@ -370,6 +371,42 @@ CLAIMS += [
     ("tableau extract", "(%d suppliers, %s shipments)" % (csv_rows("WhomToCall.csv"), "{:,}".format(csv_rows("SupplierShipment.csv")))),
 ]
 
+# the re-check before a draft PO (section 6) and the options of the outlook (section 9), from the running app
+def rc_line(rc):
+    return "%s + %s - %s = %s against a minimum of %s" % (n(rc["shippable"]), n(rc["inboundOnTime"]), n(rc["owedToOpenOrders"]), n(rc["projectedLow"]), n(rc["minStock"]))
+
+
+def rc_row(d):
+    rc = d["recheck"]
+    res = "covered: no PO" if d["verdict"] == "covered" else "short by %s: **Draft PO %s**" % (n(rc["minStock"] - rc["projectedLow"]), n(d["quantity"]))
+    return "| %s | %s | %s | %s | %s | %s | %s |" % (d["name"], n(rc["shippable"]), n(rc["inboundOnTime"]), n(rc["owedToOpenOrders"]), n(rc["projectedLow"]), n(rc["minStock"]), res)
+
+
+def shortday2(iso):
+    return shortday(iso) if iso else "on the road"
+
+
+oc = occ["options"]
+ocl = {x["kind"]: x for x in oc["list"]}
+GEN = {
+    "RECHECK_CC": rc_line(dcc["recheck"]),
+    "RECHECK_HEAD": "| Item | Shelf | + trucks due by %s | - open orders | = projected | Minimum | Result |" % shortday(dcc["requestedDelivery"]),
+    "RECHECK_ROWS": "\n".join(rc_row(d) for d in drafts),
+    "OPTIONS_CC": "\n".join(["| Option | Stock here | Extra spend | On time, late trucks tomorrow | On time, %d more days | Beats waiting if they slip |" % oc["whatIfDelayDays"],
+                             "|---|---|---|---|---|---|"] + [
+        "| %s | %s | %s | %s of %s | %s of %s | %s |" % (x["label"], shortday2(x["arrives"]), usd(x["extraSpendUsd"]), x["onTimeBestCase"], x["savable"], x["onTimeIfLate"], x["savable"],
+                                                     "-" if x["kind"] == "wait" else ("%d+ more days" % x["breakEvenDelayDays"] if x["breakEvenDelayDays"] != "" else "not within 21 days"))
+        for x in oc["list"]] + ["", "%d of its %d waiting orders are already past their committed ship date: late in every option." % (ocl["wait"]["alreadyLate"], ocl["wait"]["orders"])]),
+    "OPTIONS_TRIGGER": oc["why"].split(". ", 1)[1].split(" " + str(ocl["wait"]["alreadyLate"]) + " order")[0] if ". " in oc["why"] else oc["why"],
+}
+if "--emit" in ARGS:
+    print(GEN[opt("--emit")])
+    sys.exit(0)
+CLAIMS += [("re-check objection", "For Candy Canes that is %s, so no PO" % GEN["RECHECK_CC"]),
+           ("re-check head", GEN["RECHECK_HEAD"])] + [("re-check row %d" % i, r) for i, r in enumerate(GEN["RECHECK_ROWS"].split("\n"))] + \
+          [("options row %d" % i, r) for i, r in enumerate(GEN["OPTIONS_CC"].split("\n")) if r and not r.startswith("|---")] + \
+          [("options trigger", "with a trigger: " + GEN["OPTIONS_TRIGGER"])]
+
 # constants: numbers in the checked region that are not data. Each says what it is.
 CONSTANTS = [
     (r"^\| \d \| (Supplier on-time KPI|Next-expiring lot API|Humidity alerts|Warehouse dashboard)", "task numbers of the contest"),
@@ -412,7 +449,11 @@ CONSTANTS = [
     (r"2 trucks are needed|3 of the 7 trucks|9 of the 13 trucks|these 15 lots|40 are already past|7 are due at the store, 11 are already late there", "cost labels (checked as claims)"),
     (r"entries 4.6", "cross-reference to the whom-to-call dashboard entries 4-6"),
     (r"data resets every 6 hours", "online demo reset interval (demo/units/wm-demo-reset.timer)"),
-    (r"[Ss]ection [789]\b|\[Section 9\]", "cross-references to sections 7 (costs), 8 (external BI) and 9 (shortage outlook)"),
+    (r"`409 (COVERED_BY_INBOUND|STALE_PROPOSAL)`", "write-back status codes"),
+    (r"for example 630 x \$2\.50 = \$1,575", "the hand-arithmetic example of CrunchCo.Tests.Cost (a fixed 630 x 2.50, not app data)"),
+    (r"`shippingCost` is 0|\(25th percentile\)|take\s+3 more days|0 to 7 more days", "option model rules (Outlook.cls WHATIFDELAY, curve range; the data has no freight cost)"),
+    (r"Task 1 KPI\)", "task number"),
+    (r"[Ss]ection [6789]\b|\[Section [69]\]", "cross-references to sections 6 (write-back), 7 (costs), 8 (external BI) and 9 (shortage outlook)"),
 ]
 
 text = open(README, encoding="utf-8").read()

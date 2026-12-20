@@ -14,9 +14,9 @@ waits on; "Do this first" turns that into supplier calls and a draft purchase or
 | 1 | Supplier on-time KPI | Two SCO Business KPIs, each by supplier, carrier and week: **kept its promise** `SupplierOnTimeDelivery` (by the supplier's committed date: **59.6%**, 994 of 1,667) and **met our need** `SupplierNeedDateMet` (by the PO requested date: **82.8%**, 1,381 of 1,667), plus issue KPI `InboundShipmentsLate` | `src/CrunchCo/BI`, `kpi/` |
 | 2 | Next-expiring lot API | `GET /crunchco/api/lots/next/{item}`: the in-stock lot that expires next, skipping expired lots and lots that expire within 3 weeks; clear 400/404 errors; unit tests | `src/CrunchCo/API/Lots.cls` |
 | 3 | Humidity alerts | Open-Meteo weather ingested by an SCO Data Integration production (service, process, HTTP operation); damp spells become SCO Issues. **Demo mode** (default) replays real weather lined up with the data's date; **live mode** uses today's forecast | `src/CrunchCo/Humidity` |
-| 4 | Warehouse dashboard | 7 cubes, 8 SCO KPIs, a one-screen web dashboard with a ranked "Do this first" list where every entry says **what waiting costs** (units, dollars from the dataset's own price fields, and the deadline, with the arithmetic one click away) and whose buttons write Sam's decisions back into SCO (close the SCO issue with a note, draft a purchase order for a short part), plus the same data as an IRIS BI dashboard, and Sam's supplier calls as a Tableau report (external BI, section 8) | `web/`, `src/CrunchCo/API/Cost.cls`, `src/CrunchCo/API/Actions.cls`, `src/CrunchCo/BI/Dashboard.cls`, `bi/` |
+| 4 | Warehouse dashboard | 7 cubes, 8 SCO KPIs, a one-screen web dashboard with a ranked "Do this first" list where every entry says **what waiting costs** (units, dollars from the dataset's own price fields, and the deadline, with the arithmetic one click away) and whose buttons write Sam's decisions back into SCO (close the SCO issue with a note, draft a purchase order for a part that is still short once the trucks due in time are counted, re-checked just before it writes), plus the same data as an IRIS BI dashboard, and Sam's supplier calls as a Tableau report (external BI, section 8) | `web/`, `src/CrunchCo/API/Cost.cls`, `src/CrunchCo/API/Actions.cls`, `src/CrunchCo/BI/Dashboard.cls`, `bi/` |
 | + | Community idea [DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772) | Production error stats: errors grouped by item and error type, as a cube, an SCO KPI and a dashboard panel | `src/CrunchCo/BI/IntegrationCube.cls` |
-| + | Shortage outlook (depth) | For each late inbound truck, the open store orders it will short: a ranked outlook of which SKUs and stores go short, by when, from live SCO data (section 9) | `src/CrunchCo/API/Outlook.cls`, `GET /crunchco/api/outlook` |
+| + | Shortage outlook (depth) | For each late inbound truck, the open store orders it will short: a ranked outlook of which SKUs and stores go short, by when, from live SCO data, and for each short SKU three options (wait, reorder from another supplier, rush) with the date, the money and the orders each keeps on time (section 9) | `src/CrunchCo/API/Outlook.cls`, `GET /crunchco/api/outlook` |
 
 ```bash
 git clone https://gitlab.com/swiftbotlab/crunchco-warehouse-monday.git warehouse-monday && cd warehouse-monday
@@ -142,6 +142,7 @@ Each objection, answered with a file, a number or a test you can run:
 | "Say what yours shows that theirs can't." | A decide-and-write-PO loop reorders to a threshold. Ours also **closes the loop to the customer**: it ties each late inbound truck to the exact open store orders and stores it will short, by date, from live SCO data — a shortage *outlook*, not just a reorder. And every figure on the page is re-derived from the running system by a test. | Below, and [section 9](#9-shortage-outlook-open-orders-waiting-on-a-truck) |
 | "Is anything invented?" | No. Money comes only from dataset price fields (`PurchaseOrderLine.value/quantity`, `SalesOrderLine.value/quantity`, `SalesOrder.orderValue`); demand from `DemandPlan` and `BOM`. `tests/readme_numbers.py` re-derives every number in this README from the running app and fails on a planted wrong one. | `tests/readme_numbers.py` · section 7 |
 
+| "Does it only reorder to a threshold? What about the trucks already on the way?" | No. Before it drafts a purchase order it projects the shelf to the day the order would arrive: stock + trucks due by then that are not past their ETA - what the open store orders still need. For Candy Canes that is 70 + 1,368 - 676 = 762 against a minimum of 700, so no PO; only Dark Chocolate Santas stays short and gets one. For each short SKU the outlook also compares waiting, reordering elsewhere and a rush, with the date, the money, the orders each keeps on time and the slip at which each starts to beat waiting. | [Section 6](#6-write-back-sams-decisions-go-into-sco) · [Options](#options-wait-reorder-or-rush) · tests `CrunchCo.Tests.WriteBack:TestRecheckCovered`, `CrunchCo.Tests.Outlook:TestOptions` |
 | "Can a juror check the demo without signing in, or without JavaScript?" | Yes. The demo page is put together on the server with every number already in it (KPI tiles, "Do this first", the shortage outlook, stock, orders), so `curl` or a reader view shows the data; with JavaScript the same page redraws from the live API and the write-back buttons work. Nobody signs in. | [Online demo](#online-demo) · `demo/snapshot.py` · `demo/tests/gate_test.py` (with a control: the plain app page must fail the same checks) |
 | "Can the BI report be checked without Tableau or JavaScript?" | Yes. Tableau Public serves a static image of the published dashboard, the workbook itself is in the repository, and both are linked from the bonus table. | [Tableau](#tableau-sams-supplier-calls) · `bi/tableau/` |
 
@@ -172,10 +173,12 @@ claim.
    Under each entry, **If it waits** says what waiting costs (for the overdue orders: 173 baskets, $8,673, today) and
    **How it adds up** opens the arithmetic ([table](#review-questions-answered)).
 3. **Act on it from the list.** On the damp-air entry, **Done: close the SCO issue** closes the humidity issue in SCO
-   with Sam's note; on the stock entry, **Draft PO: 630 x Candy Canes (12 ct)** creates purchase order
-   `CC-DRAFT-PART001-20261211` (status Draft, 630 units, from Cocoa Ridge Chocolatiers, the supplier that keeps its
-   promises best among those we bought Candy Canes from). Each button first shows what will be written; a second
-   click answers "already done" instead of writing twice.
+   with Sam's note; on the stock entry, the re-check counts the trucks due in time and the open orders: three of the four items
+   need no PO ("No PO needed for Candy Canes (12 ct)"), and **Draft PO: 360 x Dark Chocolate Santas** creates purchase order
+   `CC-DRAFT-PART008-20261211` (status Draft, 360 units, from Cocoa Ridge Chocolatiers, the supplier that keeps its
+   promises best among those we bought it from). Each button first shows what will be written; just before writing, the
+   server checks stock, open orders and truck ETAs again and writes nothing if the numbers moved; a second click
+   answers "already done" instead of writing twice.
 4. **Pick the lot to pack.** In "Which lot do we pack?" choose an item: the card shows the lot to take, the next two lots,
    and how many expired or too-soon lots it skipped. The same answer is available to the packing line as a REST call.
 5. **Look at the details.** Supplier bars for both on-time measures with the 80% / 90% thresholds and both by delivery week, the 48 h dock humidity curve with the 65% line,
@@ -392,16 +395,38 @@ same code behind SCO's REST endpoints), after a confirm panel that says exactly 
 | Button | What it does in SCO | SCO API used |
 |--------|---------------------|--------------|
 | **Done: close the SCO issue** (damp-air entry) and **Dock checked: close the SCO issue** (after a spell) | closes the humidity issue in Issue Management with Sam's resolution note and user name (`resolutionType` `manual`); the next weather refresh leaves a spell that a person closed alone | `SC.Core.API.KPI.IssueApiImpl.CloseIssue` (`POST /api/SC/scbi/v1/closeissue/{id}`) |
-| **Draft PO: 630 x Candy Canes** (one per item below minimum stock) | creates a purchase order with status `Draft` and one line: the gap to the minimum (rounded up to 10), from the supplier that keeps its delivery promises best among those the item was bought from (the Task 1 KPI), requested after that supplier's usual lead time, `dataSource` "CrunchCo Warehouse Monday" | `SC.Core.API.Data.PurchaseOrderApiImpl.CreatePurchaseOrder` and `PurchaseOrderLineApiImpl.CreatePurchaseOrderLine` (`POST /api/SC/scdata/v1/purchaseorders`, `/purchaseorderlines`) |
+| **Draft PO: 360 x Dark Chocolate Santas** (one per item below minimum stock that the trucks due in time don't cover) | creates a purchase order with status `Draft` and one line: what is still missing to the minimum on the day it would arrive, after the re-check below (rounded up to 10), from the supplier that keeps its delivery promises best among those the item was bought from (the Task 1 KPI), requested after that supplier's usual lead time, `dataSource` "CrunchCo Warehouse Monday" | `SC.Core.API.Data.PurchaseOrderApiImpl.CreatePurchaseOrder` and `PurchaseOrderLineApiImpl.CreatePurchaseOrderLine` (`POST /api/SC/scdata/v1/purchaseorders`, `/purchaseorderlines`) |
 
 ```bash
 curl -u superuser:SYS -X POST -H 'Content-Type: application/json' \
      -d '{"issueId":"HUM-LOC-WARE-001-DEMO-20261212100000","note":"Dock doors kept shut, goods moved away from the doors."}' \
      http://localhost:52773/crunchco/api/actions/close-issue          # 200 {"result":"closed", ...}; again: "alreadyClosed"
+curl -u superuser:SYS -X POST -H 'Content-Type: application/json' -d '{"item":"PART008","expectQuantity":360}' \
+     http://localhost:52773/crunchco/api/actions/draft-po             # 201 {"result":"drafted", "purchaseOrder":{"uid":"CC-DRAFT-PART008-20261211", ...}, "recheck":{...}}; again: 200 "alreadyDrafted"
 curl -u superuser:SYS -X POST -H 'Content-Type: application/json' -d '{"item":"PART001"}' \
-     http://localhost:52773/crunchco/api/actions/draft-po             # 201 {"result":"drafted", "purchaseOrder":{"uid":"CC-DRAFT-PART001-20261211", ...}}; again: 200 "alreadyDrafted"
+     http://localhost:52773/crunchco/api/actions/draft-po             # 409 COVERED_BY_INBOUND: the trucks due in time cover Candy Canes; nothing written
 curl -u superuser:SYS http://localhost:52773/crunchco/api/actions/log # audit trail, newest first
 ```
+
+**The re-check before writing.** A shelf below its minimum is not yet a reason to buy: the stock may already be on a
+truck. So the proposal, and again the server just before it writes, projects the shelf to the day the purchase order
+would arrive (the supplier's usual lead time): *stock on the shelf + units on trucks due by then that are not past
+their ETA - what all open store orders still need*. Trucks already past their ETA are not counted (they may not
+come); the answer says how much they would add. On the contest data:
+
+| Item | Shelf | + trucks due by Dec 21 | - open orders | = projected | Minimum | Result |
+|---|---|---|---|---|---|---|
+| Candy Canes (12 ct) | 70 | 1,368 | 676 | 762 | 700 | covered: no PO |
+| Gingerbread Cookies (10 ct) | 303 | 1,261 | 652 | 912 | 580 | covered: no PO |
+| Gingerbread House Kit | 480 | 1,892 | 254 | 2,118 | 950 | covered: no PO |
+| Dark Chocolate Santas | 380 | 770 | 888 | 262 | 620 | short by 358: **Draft PO 360** |
+
+If the projection reaches the minimum the server answers `409 COVERED_BY_INBOUND` and writes nothing; the dashboard
+shows "No PO needed" with the same numbers instead of a button. If the quantity the user confirmed
+(`expectQuantity`) is no longer what the live data gives, it answers `409 STALE_PROPOSAL` with the fresh proposal and
+writes nothing; the dashboard reloads it to be confirmed again. Tests: `CrunchCo.Tests.WriteBack:TestRecheckCovered`
+(a truck due tomorrow covers the gap: refused, nothing written; control: the same truck past its ETA is not counted)
+and the stale and bad-quantity cases in `TestDraftPurchaseOrder`.
 
 How it is kept safe:
 
@@ -547,14 +572,48 @@ A deliberate distinction the "below minimum" view misses: **Gingerbread House Ki
 minimum but is *not* in the outlook** — its open orders are covered by stock on hand. Being below a static minimum and
 failing a real order are different things, and the outlook separates them.
 
+#### Options: wait, reorder or rush
+
+For each short SKU the outlook compares three ways to get the missing units, on the same allocation:
+
+- **Wait** for the trucks on the road: nothing extra.
+- **Reorder** the shortfall now from the supplier that keeps its promises best (Task 1 KPI), other than the late
+  load's supplier; it arrives after that supplier's median order-to-arrival time over its delivered shipments.
+- **Rush**: ask the late load's supplier to send the shortfall again in a hurry; it arrives after the time its
+  fastest quarter of past orders took (25th percentile). The dataset has no freight cost (`shippingCost` is 0 on
+  every supply shipment), so the rush premium is shown as a quote to get, not a number.
+
+For each option: the date the stock is here, the extra money (units x the dataset's purchase price), and how many of
+the waiting orders still ship by their committed date if the trucks past their ETA come tomorrow, and if they take
+3 more days. The trucks on the road still come in every option; each order gets whichever stock is here first. The
+recommendation is the option that keeps the most orders on time if the late trucks take 3 more days, then the one
+that costs least. Each option also says how many more days the late trucks must slip before it beats waiting.
+On the contest data, for Candy Canes:
+
+| Option | Stock here | Extra spend | On time, late trucks tomorrow | On time, 3 more days | Beats waiting if they slip |
+|---|---|---|---|---|---|
+| Wait for the trucks on the road | on the road | $0 | 256 of 265 | 226 of 265 | - |
+| Order 610 now from Cocoa Ridge Chocolatiers | Dec 17 | $1,525 | 256 of 265 | 226 of 265 | 6+ more days |
+| Ask Harvest Hollow Nut Co. to rush 610 more | Dec 15 | $1,525 | 256 of 265 | 226 of 265 | 4+ more days |
+
+15 of its 280 waiting orders are already past their committed ship date: late in every option.
+
+So the answer is to spend nothing and chase the late supplier, with a trigger: Switch to "Ask Harvest Hollow Nut Co. to rush 610 more" if they slip 4 days or more. For Gingerbread
+Cookies and Dark Chocolate Santas every waiting order ships on time in all three options, so the outlook says so
+and spends nothing.
+
 - **KPI / API:** `GET /crunchco/api/outlook` (`src/CrunchCo/API/Outlook.cls`) returns `summary` (the totals above),
   `skus` (each short part with its on-hand, demand, waiting orders, stores and inbound trucks with ETAs), and `orders`
   (the at-risk orders, each with its baskets, value, whether it waits on a late truck, and the short parts with the
-  truck each waits on). Same read-only guard as the rest of the API; the external BI reader is refused.
-- **Dashboard:** a "Shortage outlook" panel renders the ranked SKUs and orders under the main screen.
+  truck each waits on), and per SKU `options` (the list above, the recommendation and its reason, and `curve`: orders
+  on time per option for 0 to 7 more days of delay). Same read-only guard as the rest of the API; the external BI reader is refused.
+- **Dashboard:** a "Shortage outlook" panel renders the ranked SKUs, the options for each and the orders under the main screen.
 - **Tests:** `CrunchCo.Tests.Outlook` pins the counts and the per-SKU on-hand/demand against plain SQL, checks that
   every at-risk order ties to a real in-transit shipment, and asserts the Gingerbread House Kit distinction. A positive
-  control (ignore stock on hand in the allocation) makes those tests fail, as it should.
+  control (ignore stock on hand in the allocation) makes those tests fail, as it should. `TestOptions` checks that
+  extra stock never makes an order later than waiting, that the curve matches the table, that each break-even delay
+  is exact (the option wins at that delay and not one day earlier), and a control: stock that arrives today puts every
+  order that can still ship on time.
 
 ## Run it
 
@@ -582,8 +641,8 @@ curl -u superuser:SYS http://localhost:52773/crunchco/api/lots/next/PART003     
 curl -u superuser:SYS http://localhost:52773/crunchco/api/lots/next/PART003?asOf=2029-01-01   # 404 NO_SHIPPABLE_LOT
 curl -u superuser:SYS -X POST http://localhost:52773/crunchco/api/humidity/refresh?mode=live   # switch to live weather (mode=demo to switch back)
 curl -u superuser:SYS http://localhost:52773/api/SC/scbi/v1/kpi/values/SupplierOnTimeDelivery?expandDimension=supplier
-curl -u superuser:SYS -X POST -H 'Content-Type: application/json' -d '{"item":"PART001"}' \
-     http://localhost:52773/crunchco/api/actions/draft-po                              # draft PO in SCO (section 6)
+curl -u superuser:SYS -X POST -H 'Content-Type: application/json' -d '{"item":"PART008"}' \
+     http://localhost:52773/crunchco/api/actions/draft-po                              # draft PO in SCO, re-checked first (section 6)
 curl -u superuser:SYS -X POST -H 'Content-Type: application/json' -d '{"kpi":"LateSalesOrders"}' \
      http://localhost:52773/api/SC/scbi/v1/kpiissues
 ```
@@ -673,16 +732,16 @@ zpm "load /path/to/warehouse-monday -v"
 
 It compiles the `CrunchCo` package, copies `data/`, `kpi/` and `web/` to `<mgr>/crunchco/`, and runs the installer.
 **Check it worked:** the command ends with `[SC|crunchco-warehouse-monday] Activate SUCCESS` and no `ERROR!` line after
-it, `zpm "list"` shows `crunchco-warehouse-monday` with the version in `module.xml` (1.0.2), and
+it, `zpm "list"` shows `crunchco-warehouse-monday` with the version in `module.xml` (1.0.3), and
 `curl -u <user>:<password> http://<host>:<port>/crunchco/api/health` answers 200. (On a fresh Community image the
 predefined passwords are expired; change them, or for a throwaway test instance run
 `do ##class(Security.Users).UnExpireUserPasswords("*")` in `%SYS`, as the Docker build does.) The recorded run from a
 fresh SCO container, registry and clone both: [`tests/ipm-install-run.txt`](tests/ipm-install-run.txt).
 
-Version 1.0.2 fixes an IPM-only failure: on a fresh instance, `zpm "install"` reported `Activate SUCCESS` and then
+Version 1.0.2 fixed an IPM-only failure: on a fresh instance, `zpm "install"` reported `Activate SUCCESS` and then
 `ERROR! <COMMAND>LoadNewModule+170^%IPM.Utils.Module.1 *NoTransaction`, because SCO's predefined cube build inside the
 installer ends the transaction IPM wraps the install in. The installer now puts the transaction level back after each
-step (`CrunchCo.Setup.Installer.KeepTLevel`), and retries SCO's cube build when SCO's own task holds the cube lock.
+step (`CrunchCo.Setup.Installer.KeepTLevel`), and retries SCO's cube build when SCO's own task holds the cube lock. Version 1.0.3 adds the options in the shortage outlook (wait, reorder, rush) and the re-check before a draft purchase order is written.
 
 ### What the installer does
 
@@ -701,40 +760,45 @@ step (`CrunchCo.Setup.Installer.KeepTLevel`), and retries SCO's cube build when 
 
 ## One-command PoC
 
-A sceptic who doesn't want to click through the dashboard can watch the core loop — **decide, write a purchase order
-into SCO, prove it persisted** — in one command against the running container:
+A sceptic who doesn't want to click through the dashboard can watch the core loop — **decide, re-check, write a
+purchase order into SCO, prove it persisted** — in one command against the running container:
 
 ```bash
 ./scripts/poc.sh                     # BASE defaults to http://localhost:52773, superuser / SYS
 ```
 
-It reads the dashboard API, finds the draft PO the dashboard proposes for the part that is below minimum stock, POSTs
-it into SCO through SCO's own API, proves it persisted (the write-back audit trail, and a second identical POST that
-comes back `alreadyDrafted`), then closes the humidity SCO issue. It is idempotent (safe to re-run) and exits non-zero
-if any step fails. Expected output:
+It reads the dashboard API and the re-check of each item below minimum stock, shows that the server refuses a PO the
+trucks already cover and a confirmation with an out-of-date quantity (both write nothing), POSTs the one proposed
+purchase order into SCO through SCO's own API, proves it persisted (the write-back audit trail, and a second identical
+POST that comes back `alreadyDrafted`), then closes the humidity SCO issue. It is idempotent (safe to re-run) and exits
+non-zero if any step fails. Expected output (shortened):
 
 ```
-== 0. Health (http://localhost:52773) ==
-{ "status": "ok", "asOf": "2026-12-11", ... }
 == 1. DECIDE - the top of 'Do this first' and the draft PO the dashboard proposes ==
 Do this first (top 3):
   1. [orders] Ship 93 overdue store orders ($8,673)
   2. [humidity] Damp air at the docks Sat Dec 12 10:00 to Sun Dec 13 10:00 (est. 77% RH)
   3. [stock] 4 items below minimum stock, worst: Candy Canes (12 ct)
-Proposed draft PO for Candy Canes (12 ct) (PART001):
-  quantity 630  from Cocoa Ridge Chocolatiers (keeps 67% of promises)
-  requested delivery 2026-12-21  value $1575
-== 2. WRITE - POST the draft purchase order into SCO ==
-HTTP 201  result=drafted  purchaseOrder=CC-DRAFT-PART001-20261211
-  stored: CC-DRAFT-PART001-20261211 | Draft | Cocoa Ridge Chocolatiers | $1575 | via ...PurchaseOrderApiImpl.CreatePurchaseOrder + ...CreatePurchaseOrderLine
-== 3. VERIFY - it persisted in SCO (two independent reads) ==
-  audit: ...  SuperUser  draftPurchaseOrder  done  http 201  CC-DRAFT-PART001-20261211 Cocoa Ridge Chocolatiers
-  re-POST -> result=alreadyDrafted (SCO already holds CC-DRAFT-PART001-20261211; not a fresh insert) - PERSISTED
-== 4. CLOSE - the humidity SCO issue (second write-back) ==
+  Candy Canes (12 ct): covered  Re-checked live: 70 on the shelf + 1,368 on trucks due by Dec 21 - 676 owed to open orders = 762 by Dec 21 (...), not below the minimum of 700: no PO needed unless those trucks slip.
+  ...
+  Dark Chocolate Santas: short  Re-checked live: 380 on the shelf + 770 on trucks due by Dec 21 - 888 owed to open orders = 262 by Dec 21 (...), below the minimum of 620: still short by 358.
+Proposed draft PO for Dark Chocolate Santas (PART008):
+  quantity 360  from Cocoa Ridge Chocolatiers (keeps 67% of promises)
+  requested delivery 2026-12-21  value $1170
+== 2. RE-CHECK - the server checks stock, open orders and truck ETAs again before it writes ==
+  PART001 -> HTTP 409 COVERED_BY_INBOUND: Re-checked live: ... no PO needed unless those trucks slip. Nothing was written.
+  PART008 confirmed at 350 -> HTTP 409 STALE_PROPOSAL: Stock or trucks changed since you looked: the order is now 360, not 350. Nothing was written; confirm the new quantity.
+== 3. WRITE - POST the draft purchase order into SCO (confirmed quantity 360) ==
+HTTP 201  result=drafted  purchaseOrder=CC-DRAFT-PART008-20261211
+  stored: CC-DRAFT-PART008-20261211 | Draft | Cocoa Ridge Chocolatiers | $1170 | via ...PurchaseOrderApiImpl.CreatePurchaseOrder + ...CreatePurchaseOrderLine
+== 4. VERIFY - it persisted in SCO (two independent reads) ==
+  audit: ...  SuperUser  draftPurchaseOrder  done  http 201  CC-DRAFT-PART008-20261211 Cocoa Ridge Chocolatiers
+  re-POST -> result=alreadyDrafted (SCO already holds CC-DRAFT-PART008-20261211; not a fresh insert) - PERSISTED
+== 5. CLOSE - the humidity SCO issue (second write-back) ==
   open humidity issue: HUM-LOC-WARE-001-DEMO-20261212100000
   result=closed  issue status now: closed  (via ...IssueApiImpl.CloseIssue)
 
-PoC PASSED - decided from the dashboard, wrote a purchase order into SCO (CC-DRAFT-PART001-20261211), confirmed it persisted, and closed the humidity issue. As of 2026-12-11.
+PoC PASSED - decided from the dashboard, wrote a purchase order into SCO (CC-DRAFT-PART008-20261211), confirmed it persisted, and closed the humidity issue. As of 2026-12-11.
 ```
 
 ## Tests
@@ -753,7 +817,8 @@ scripts/smoke.sh
 # every number in the README's data sections (top to "Run it"), re-derived from the running container through the
 # dashboard API, SCO's KPI API and plain SQL; a planted wrong number must make it fail (exit 1)
 python3 tests/readme_numbers.py http://127.0.0.1:52773 && ! python3 tests/readme_numbers.py http://127.0.0.1:52773 --plant
-# browser end-to-end test of the write-back path (Playwright): clicks "Done: close the SCO issue" and "Draft PO",
+# browser end-to-end test of the write-back path (Playwright): clicks "Done: close the SCO issue" and "Draft PO"
+# (and checks the re-check refusals),
 # checks SCO through its own data API and the audit log, then puts SCO back as it was
 tests/e2e/run.sh http://127.0.0.1:52773
 # browser end-to-end test of the external BI report (Superset, `--profile bi`): its numbers against the app's API
@@ -790,9 +855,13 @@ scripts/measure_install.sh --empty-store DIR
 - `CrunchCo.Tests.WriteBack` uses its own SCO issue and its own part (below minimum, bought before from two suppliers):
   every refusal code, a close at the 400-character note limit, a repeat that answers `alreadyClosed` without changing the
   note, the draft quantity and supplier choice (control: without the better supplier's history, the other one is chosen),
-  the draft PO and line in `SC_Data`, and a repeat that answers `alreadyDrafted`. `CrunchCo.Tests.Humidity` also checks
+  the re-check (a truck due tomorrow that fills the gap: `COVERED_BY_INBOUND`, nothing written; control: the same truck
+  past its ETA is not counted), a stale confirmed quantity (`STALE_PROPOSAL`, nothing written), the draft PO and line in
+  `SC_Data`, and a repeat that answers `alreadyDrafted`. `CrunchCo.Tests.Humidity` also checks
   that a spell closed by a person stays closed on the next refresh.
-- `tests/e2e/writeback_e2e.py` drives the dashboard in a real browser: it signs in, clicks both write-back buttons,
+- `tests/e2e/writeback_e2e.py` drives the dashboard in a real browser: it signs in, checks that a part the trucks
+  already cover shows "No PO needed" and no button (and that the API refuses it, and a stale quantity, writing
+  nothing), clicks both write-back buttons,
   checks the confirm panels and the messages, then reads SCO's own data API: the issue is closed with Sam's note and
   user name, and the purchase order and its line are a Draft. The audit log must have both writes, and a repeat must
   change nothing. Then it deletes the draft and reopens the issue, which must read back field by field as before.

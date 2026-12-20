@@ -139,8 +139,11 @@ def write_back_html(a):
         if ex:
             h.append(f'<div class="done">Draft PO <code>{esc(ex.get("uid"))}</code> is in SCO: {esc(fmt(ex.get("quantity")))} &times; {esc(d.get("name"))}'
                      f' from {esc(ex.get("supplier"))}, for {esc(day(ex.get("requestedDelivery")))}</div>')
+        elif d.get("verdict") == "covered":
+            h.append(f'<div class="covered">No PO needed for {esc(d.get("name"))}: {esc((d.get("recheck") or {}).get("summary"))}</div>')
         else:
-            h.append(f'<button type="button" class="btn small ghost" disabled title="Needs JavaScript">Draft PO: {esc(fmt(d.get("quantity")))} &times; {esc(d.get("name"))}</button>')
+            h.append(f'<button type="button" class="btn small ghost" disabled title="Needs JavaScript">Draft PO: {esc(fmt(d.get("quantity")))} &times; {esc(d.get("name"))}</button>'
+                     + (f'<p class="hint recheck">{esc((d.get("recheck") or {}).get("summary"))}</p>' if d.get("recheck") else ""))
     return f'<div class="wb">{"".join(h)}</div>' if h else ""
 
 
@@ -315,6 +318,50 @@ def render_outlook(d):
     return lead, sku_t, ord_t, True
 
 
+OPT_NAMES = {"wait": "Wait", "reorder": "Reorder", "rush": "Rush"}
+
+
+def render_options(d):
+    """Per short SKU: the options (wait / reorder / rush) with date, spend, orders on time and break-even; same HTML as app.js."""
+    out = []
+    for k in d.get("skus") or []:
+        op = k.get("options") or {}
+        lst = op.get("list") or []
+        if not lst:
+            continue
+        rec = next((x for x in lst if x.get("kind") == op.get("recommended")), None) or {}
+        delay = fmt(op.get("whatIfDelayDays"))
+        rows = []
+        for x in lst:
+            is_rec = x.get("kind") == op.get("recommended")
+            sav = fmt(x.get("savable"))
+            be = x.get("breakEvenDelayDays")
+            note = x.get("spendNote") or ""
+            rows.append(f'<tr{" class=rec" if is_rec else ""}><td><strong>{esc(x.get("label"))}</strong>' + (' <span class="tag green">recommended</span>' if is_rec else "") +
+                        f'<div class="hint">{esc(x.get("arrivesNote"))}</div></td>'
+                        f'<td>{esc(day(x.get("arrives")) or "on the road")}</td>'
+                        f'<td class=num>{money(x.get("extraSpendUsd"))}' + (f'<div class="hint">{esc(note)}</div>' if note and x.get("kind") != "wait" else "") + "</td>"
+                        f'<td class=num>{fmt(x.get("onTimeBestCase"))} of {sav}</td>'
+                        f'<td class=num>{fmt(x.get("onTimeIfLate"))} of {sav}<div class="hint">{money(x.get("lateValueIfLate"))} late</div></td>'
+                        f'<td>{"&mdash;" if x.get("kind") == "wait" else (esc(fmt(be)) + "+ days" if be not in (None, "") else "not within 21 days")}</td></tr>')
+        curve = op.get("curve") or []
+        kinds = [x.get("kind") for x in lst]
+        if curve and any(len({pt.get(kd) for kd in kinds}) > 1 for pt in curve):
+            cl = " | ".join(f'{esc(OPT_NAMES.get(kd, kd))} ' + " &middot; ".join(fmt(pt.get(kd)) for pt in curve) for kd in kinds)
+            ctext = f"Orders on time as the late trucks slip 0 to {len(curve) - 1} more days: {cl}"
+        else:
+            ctext = f"Every option keeps the same {fmt(lst[0].get('onTimeIfLate'))} orders on time even if the late trucks slip {len(curve) - 1 if curve else 0} more days."
+        out.append(f'<div class="opt"><p class="opt-h"><strong>{esc(k.get("name"))}</strong>: {fmt(op.get("shortfallUnits"))} units short &middot; '
+                   f'<span class="tag green">Do: {esc(rec.get("label"))}</span></p>'
+                   f'<p class="defs">{esc(op.get("why"))}</p>'
+                   '<div class="table-wrap"><table class="tbl" aria-label="Options for ' + esc(k.get("name")) + '"><thead><tr><th>Option</th><th>Stock here</th>'
+                   '<th class=num>Extra spend</th><th class=num>On time, late trucks come tomorrow</th>'
+                   f'<th class=num>On time, they take {delay} more days</th><th>Beats waiting if they slip</th></tr></thead>'
+                   f'<tbody>{"".join(rows)}</tbody></table></div>'
+                   f'<p class="hint curve">{ctext}</p></div>')
+    return "".join(out), bool(out)
+
+
 def _safe(fn, *a):
     """One section that fails to render (odd data) leaves its element as it was; the rest of the page still fills."""
     try:
@@ -427,4 +474,8 @@ def render_page(template, monday, outlook=None, lot=None, rendered_at=None):
         page = _fill(page, "outOrders", orders, misses)
         if show is True:
             page = _sub(page, '<h3 class="subh" id="outOrdersH" hidden>', '<h3 class="subh" id="outOrdersH">', misses, "outOrdersH")
+        opts, oshow = split(render_options, 2, outlook)
+        page = _fill(page, "outOpts", opts, misses)
+        if oshow is True:
+            page = _sub(page, '<h3 class="subh" id="outOptH" hidden>', '<h3 class="subh" id="outOptH">', misses, "outOptH")
     return page, misses

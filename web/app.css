@@ -202,3 +202,14 @@ select { flex: 1; }
 .cost-math p { margin: 4px 0 2px; color: var(--ink); }
 .cost-math ul { margin: 2px 0 0; padding-left: 16px; }
 .cost-math li { margin: 2px 0; overflow-wrap: anywhere; }
+
+/* outlook options (wait / reorder / rush) */
+.opt { margin: 0 0 14px; }
+.opt-h { margin: 0 0 4px; font-size: 13px; }
+.opt .tbl tr.rec td { background: var(--green-bg); }
+.opt .tbl th, .opt .tbl td { white-space: normal; vertical-align: top; }
+.opt .tbl td:first-child { min-width: 220px; }
+.opt .tbl th.num { max-width: 120px; }
+.opt .curve { margin-top: 4px; }
+.wb .covered { font-size: 12px; color: var(--ink-2); background: var(--neutral-bg); border-radius: 6px; padding: 3px 8px; }
+.wb .recheck { margin: 2px 0 0; }

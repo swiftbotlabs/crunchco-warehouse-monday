@@ -2,13 +2,17 @@
 # CrunchCo Warehouse Monday - one-command proof of the decide-and-write-PO loop.
 #
 # A sceptic runs this against a running app (docker compose up -d --build) and watches the whole loop:
-#   1. DECIDE   - read the dashboard API; the ranked "Do this first" list and the draft PO it proposes for
-#                 the part that is below minimum stock (Candy Canes).
-#   2. WRITE    - POST that draft purchase order back into SCO (SC_Data.PurchaseOrder + its line), through
+#   1. DECIDE   - read the dashboard API; the ranked "Do this first" list and, for each part below minimum
+#                 stock, the re-check of shelf + trucks due in time - open orders: 3 are covered, one is still
+#                 short (Dark Chocolate Santas) and gets a draft PO.
+#   2. RE-CHECK - the server builds the proposal again before it writes: a PO for a covered part is refused
+#                 (409 COVERED_BY_INBOUND) and a confirmation with an out-of-date quantity too (409
+#                 STALE_PROPOSAL); neither writes anything.
+#   3. WRITE    - POST that draft purchase order back into SCO (SC_Data.PurchaseOrder + its line), through
 #                 SCO's own PurchaseOrderApiImpl - no direct global writes.
-#   3. VERIFY   - prove it persisted in SCO, two independent ways: the write-back audit trail, and a second
+#   4. VERIFY   - prove it persisted in SCO, two independent ways: the write-back audit trail, and a second
 #                 identical POST that comes back "alreadyDrafted" (it found the row SCO stored).
-#   4. CLOSE    - the second write-back: close the open humidity SCO issue with a note, and show it closed.
+#   5. CLOSE    - the second write-back: close the open humidity SCO issue with a note, and show it closed.
 # Idempotent: safe to run again (a draft already there stays "alreadyDrafted", a closed issue "alreadyClosed").
 #
 # Needs: bash, curl, python3 (only to pretty-print and read JSON fields - no other dependency).
@@ -20,7 +24,8 @@ BASE="${BASE:-http://localhost:${WEB_PORT:-52773}}"
 USER="${CRUNCHCO_USER:-superuser}"
 PASS="${CRUNCHCO_PASS:-SYS}"
 API="$BASE/crunchco/api"
-ITEM="${ITEM:-PART001}"   # Candy Canes: 70 shippable vs a 700 minimum
+ITEM="${ITEM:-PART008}"      # Dark Chocolate Santas: still short after the re-check
+COVERED="${COVERED:-PART001}" # Candy Canes: below its minimum on the shelf, but the trucks due in time cover it
 
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 BODY="$TMP/body.json"
@@ -63,21 +68,41 @@ prop = None
 for a in d["actions"]:
     for dr in a.get("drafts", []):
         if dr["item"] == item: prop = dr
+        print(f"\n  {dr['name']}: {dr.get('verdict')}  {(dr.get('recheck') or {}).get('summary', '')}")
 if not prop: sys.exit("no draft proposal for " + item + " (is it below minimum stock?)")
 print(f"\nProposed draft PO for {prop['name']} ({item}):")
 print(f"  quantity {prop['quantity']}  from {prop['supplier']} (keeps {prop['supplierKeptPct']}% of promises)")
 print(f"  requested delivery {prop['requestedDelivery']}  value ${prop['value']}")
+open(sys.argv[2] + ".qty", "w").write(str(prop["quantity"]))
 PY
+QTY=$(cat "$BODY.qty")
 
-say "2. WRITE - POST the draft purchase order into SCO"
-C=$(req POST /actions/draft-po "{\"item\":\"$ITEM\"}")
+say "2. RE-CHECK - the server checks stock, open orders and truck ETAs again before it writes"
+C=$(req POST /actions/draft-po "{\"item\":\"$COVERED\"}")
+if [ "$C" = "200" ]; then
+  echo "  $COVERED: a draft is already there (an earlier run drafted it anyway) - skipping"
+else
+  [ "$C" = "409" ] && [ "$(pyf "d['error']['code']")" = "COVERED_BY_INBOUND" ] || fail "$COVERED: expected 409 COVERED_BY_INBOUND, got $C: $(cat "$BODY")"
+  echo "  $COVERED -> HTTP $C $(pyf "d['error']['code']"): $(pyf "d['error']['message']")"
+fi
+C=$(req POST /actions/draft-po "{\"item\":\"$ITEM\",\"expectQuantity\":$((QTY - 10))}")
+if [ "$C" = "200" ]; then
+  echo "  $ITEM: already drafted by an earlier run - the stale check is skipped"
+else
+  [ "$C" = "409" ] && [ "$(pyf "d['error']['code']")" = "STALE_PROPOSAL" ] || fail "$ITEM: expected 409 STALE_PROPOSAL, got $C: $(cat "$BODY")"
+  echo "  $ITEM confirmed at $((QTY - 10)) -> HTTP $C $(pyf "d['error']['code']"): $(pyf "d['error']['message']")"
+fi
+
+say "3. WRITE - POST the draft purchase order into SCO (confirmed quantity $QTY)"
+C=$(req POST /actions/draft-po "{\"item\":\"$ITEM\",\"expectQuantity\":$QTY}")
 { [ "$C" = "201" ] || [ "$C" = "200" ]; } || fail "draft-po returned $C: $(cat "$BODY")"
 RESULT=$(pyf "d['result']"); PO=$(pyf "d['purchaseOrder']['uid']")
 echo "HTTP $C  result=$RESULT  purchaseOrder=$PO"
 pyf "'  stored: '+d['purchaseOrder']['uid']+' | '+d['purchaseOrder']['status']+' | '+str(d['purchaseOrder'].get('supplier'))+' | \$'+str(d['purchaseOrder']['value'])+' | via '+d.get('via','(already existed)')"
 case "$RESULT" in drafted|alreadyDrafted) ;; *) fail "unexpected result '$RESULT'";; esac
+[ "$RESULT" = "drafted" ] && echo "  $(pyf "d['recheck']['summary']")"
 
-say "3. VERIFY - it persisted in SCO (two independent reads)"
+say "4. VERIFY - it persisted in SCO (two independent reads)"
 C=$(req GET /actions/log); [ "$C" = "200" ] || fail "/actions/log returned $C"
 python3 - "$BODY" <<'PY'
 import sys, json
@@ -91,7 +116,7 @@ R2=$(pyf "d['result']")
 [ "$R2" = "alreadyDrafted" ] || fail "re-POST expected alreadyDrafted, got '$R2' (PO did not persist in SCO)"
 echo "  re-POST -> result=$R2 (SCO already holds $PO; not a fresh insert) - PERSISTED"
 
-say "4. CLOSE - the humidity SCO issue (second write-back)"
+say "5. CLOSE - the humidity SCO issue (second write-back)"
 C=$(req GET /monday)
 ISSUE=$(pyf "(d.get('humidity',{}).get('openIssues') or [{}])[0].get('uid','')")
 if [ -z "$ISSUE" ]; then

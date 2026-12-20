@@ -335,7 +335,8 @@ ClassMethod Actions(m As %DynamicObject) As %DynamicArray
             continue:'row.belowMin
             set p = ##class(CrunchCo.API.Actions).DraftProposal(row.item, m)
             continue:'$isobject(p)
-            set d = {"kind":"draftPO", "item":(row.item), "name":(row.name), "quantity":(p.quantity), "supplier":(p.supplier), "supplierKeptPct":(p.supplierKeptPct), "requestedDelivery":(p.requestedDelivery), "value":(p.value), "uid":(p.uid)}
+            set d = {"kind":"draftPO", "item":(row.item), "name":(row.name), "quantity":(p.quantity), "supplier":(p.supplier), "supplierKeptPct":(p.supplierKeptPct), "requestedDelivery":(p.requestedDelivery), "value":(p.value), "uid":(p.uid),
+                     "verdict":(p.verdict), "recheck":(p.recheck)}
             set e = existing.%Get(row.item)
             if $isobject(e) set d.existing = e
             do drafts.%Push(d)

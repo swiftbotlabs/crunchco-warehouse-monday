@@ -52,9 +52,12 @@ ClassMethod IssueView(issue As SC.Data.Issue) As %DynamicObject
     quit {"uid":(issue.uid), "status":(issue.status), "resolutionType":(issue.resolutionType), "resolutionNote":(issue.resolutionNote), "category":(issue.issueCategory), "trigger":(issue.triggerObjectId), "description":(issue.description)}
 }
 
-/// What a draft purchase order for item would be: the gap to the minimum stock, from the supplier that
-/// keeps its delivery promises best (KPI SupplierOnTimeDelivery), requested after that supplier's
-/// usual lead time. Returns "" when the item is not below its minimum. m: the Monday model (optional).
+/// What a draft purchase order for item would be, for an item whose shippable stock is below its minimum:
+/// from the supplier that keeps its delivery promises best among those the item was bought from (KPI
+/// SupplierOnTimeDelivery), requested after that supplier's usual lead time, for the units still missing to the
+/// minimum on that day once the trucks due by then that are not past their ETA have come and the open store
+/// orders have taken theirs (Recheck), rounded up to 10. verdict "covered" (quantity 0) when those trucks already
+/// fill the gap; "short" otherwise. Returns "" when the item is not below its minimum. m: the Monday model (optional).
 ClassMethod DraftProposal(item As %String, m As %DynamicObject = "") As %DynamicObject
 {
     set asOfH = ##class(CrunchCo.Config).AsOfH()
@@ -78,14 +81,22 @@ ClassMethod DraftProposal(item As %String, m As %DynamicObject = "") As %Dynamic
     &sql(SELECT AVG(DATEDIFF('dd', orderPlacedDate, requestedDeliveryDate)) INTO :lead FROM SC_Data.PurchaseOrder WHERE supplierId = :bestId)
     set lead = $select(+$get(lead) > 0: $select(lead \ 1 = lead: lead, 1: lead \ 1 + 1), 1: 7)
     set unit = ##class(CrunchCo.BI.Util).UnitCost(item)
-    quit {"uid":(..#DRAFTPREFIX_item_"-"_$translate($zdate(asOfH, 3), "-")), "item":(item), "name":(row.name), "quantity":(qty), "gapToMinimum":(gap),
+    set p = {"uid":(..#DRAFTPREFIX_item_"-"_$translate($zdate(asOfH, 3), "-")), "item":(item), "name":(row.name), "quantity":(qty), "gapToMinimum":(gap),
           "supplierId":(bestId), "supplier":(best.supplier), "supplierKeptPct":(best.keptPct1), "leadDays":(lead),
-          "orderDate":($zdate(asOfH, 3)), "requestedDelivery":($zdate(asOfH + lead, 3)), "unitCost":(unit), "value":(+$fnumber(qty * unit, "", 2)),
+          "orderDate":($zdate(asOfH, 3)), "requestedDelivery":($zdate(asOfH + lead, 3)), "unitCost":(unit),
           "shippable":(row.shippable), "minStock":(row.minStock), "inboundInTransit":(row.inboundInTransit)}
+    set rc = ..Recheck(item, p), p.recheck = rc, p.verdict = rc.verdict
+    set p.gapOnRequestDate = $select(rc.verdict = "covered": 0, 1: p.minStock - rc.projectedLow)
+    set p.quantity = ((p.gapOnRequestDate + 9) \ 10) * 10, p.value = +$fnumber(p.quantity * unit, "", 2)
+    quit p
 }
 
-/// Create the draft purchase order (and its one line) for a part below minimum stock. body: {"item": "PART001"}.
-/// Returns {"result": "drafted" | "alreadyDrafted", "purchaseOrder": {...}}.
+/// Create the draft purchase order (and its one line) for a part below minimum stock.
+/// body: {"item": "PART008", "expectQuantity": 360}; expectQuantity (optional) is the quantity the user confirmed.
+/// Just before it writes, it builds the proposal again from live data (stock, open orders, trucks by ETA: Recheck)
+/// and writes nothing when the trucks on time already fill the gap (409 COVERED_BY_INBOUND) or the quantity is no
+/// longer the one confirmed (409 STALE_PROPOSAL, with the fresh proposal to confirm again).
+/// Returns {"result": "drafted" | "alreadyDrafted", "purchaseOrder": {...}, "recheck": {...}}.
 ClassMethod DraftPurchaseOrder(body As %DynamicObject) As %DynamicObject
 {
     set item = ..Field(body, "item", 1, 64, "BAD_ITEM", "item must be 1-64 of A-Z a-z 0-9 . _ -")
@@ -99,6 +110,13 @@ ClassMethod DraftPurchaseOrder(body As %DynamicObject) As %DynamicObject
     if $isobject(existing) quit {"result":"alreadyDrafted", "purchaseOrder":(..POView(uid))}
     set p = ..DraftProposal(item)
     if '$isobject(p) do ##class(CrunchCo.API.Error).Throw("409 Conflict", "NOT_SHORT", "This item is not below its minimum stock, so there is nothing to draft.")
+    if p.verdict = "covered" do ##class(CrunchCo.API.Error).Throw("409 Conflict", "COVERED_BY_INBOUND", p.recheck.summary_" Nothing was written.", {"recheck":(p.recheck)})
+    set expect = ""
+    if $isobject(body) && (body.%GetTypeOf("expectQuantity") '= "unassigned") {
+        set expect = body.%Get("expectQuantity")
+        if (body.%GetTypeOf("expectQuantity") '= "number") || (expect '? 1.7N) do ##class(CrunchCo.API.Error).Throw("400 Bad Request", "BAD_QUANTITY", "expectQuantity must be a whole number.")
+        if +expect '= p.quantity do ##class(CrunchCo.API.Error).Throw("409 Conflict", "STALE_PROPOSAL", "Stock or trucks changed since you looked: the order is now "_p.quantity_", not "_(+expect)_". Nothing was written; confirm the new quantity.", {"proposal":(p)})
+    }
     set iso = "T00:00:00Z"
     set po = {"uid":(p.uid), "supplierId":(p.supplierId), "orderStatus":"Draft", "type":"Standard",
               "orderPlacedDate":(p.orderDate_iso), "requestedDeliveryDate":(p.requestedDelivery_iso),
@@ -119,7 +137,43 @@ ClassMethod DraftPurchaseOrder(body As %DynamicObject) As %DynamicObject
         do ..Quiet("SC.Core.API.Data.PurchaseOrderApiImpl", "DeletePurchaseOrder", p.uid)
         do ##class(CrunchCo.API.Error).Throw("502 Bad Gateway", "SCO_REJECTED_PO_LINE", "SCO did not create the purchase order line.", {"scoMessage":($select($isobject(r): r.Message, 1: ""))})
     }
-    set out = {"result":"drafted", "purchaseOrder":(..POView(p.uid)), "why":(p), "via":"SC.Core.API.Data.PurchaseOrderApiImpl.CreatePurchaseOrder + PurchaseOrderLineApiImpl.CreatePurchaseOrderLine"}
+    set out = {"result":"drafted", "purchaseOrder":(..POView(p.uid)), "recheck":(p.recheck), "why":(p), "via":"SC.Core.API.Data.PurchaseOrderApiImpl.CreatePurchaseOrder + PurchaseOrderLineApiImpl.CreatePurchaseOrderLine"}
+    quit out
+}
+
+/// The re-check DraftPurchaseOrder runs just before it writes: fresh stock, open-order demand and inbound trucks
+/// by ETA, projected to the day the purchase order would be requested for.
+///   projectedLow  = shippable now + units on trucks due by then that are not past their ETA - units all open store
+///                   orders still need (trucks already past their ETA are not counted: they may not come)
+///   projectedHigh = projectedLow + units on trucks already past their ETA
+/// verdict "covered" when projectedLow is at or above the minimum: the trucks on time already fill the gap.
+ClassMethod Recheck(item As %String, p As %DynamicObject) As %DynamicObject
+{
+    set asOfH = ##class(CrunchCo.Config).AsOfH(), reqH = $zdateh(p.requestedDelivery, 3)
+    set owed = 0
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT so.committedShipDate AS due, SUM(sol.quantity * b.quantity) AS need FROM SC_Data.SalesOrderLine sol JOIN SC_Data.SalesOrder so ON so.uid = sol.salesOrderId JOIN SC_Data.BOM b ON b.productId = sol.productId AND (b.isAlternate IS NULL OR b.isAlternate = 0) WHERE b.itemId = ? AND so.orderStatus IN ('Open','PartialShip') GROUP BY so.uid, so.committedShipDate", item)
+    while rs.%Next() {
+        set owed = owed + rs.need
+    }
+    set onTime = 0, overdue = 0, after = 0, trucks = 0
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT s.estimatedTimeOfArrival AS eta, l.quantityShipped AS units FROM SC_Data.SupplyShipmentLine l JOIN SC_Data.SupplyShipment s ON s.uid = l.supplyShipmentId WHERE l.productId = ? AND s.actualTimeOfArrival IS NULL", item)
+    while rs.%Next() {
+        set e = ##class(CrunchCo.BI.Util).DayOf(rs.%Get("eta")), u = +rs.%Get("units"), trucks = trucks + 1
+        if e = "" { set after = after + u }
+        elseif e < asOfH { set overdue = overdue + u }
+        elseif e <= reqH { set onTime = onTime + u }
+        else { set after = after + u }
+    }
+    set low = p.shippable + onTime - owed, high = low + overdue
+    set out = {"checkedAt":($zdatetime($ztimestamp, 3, 1)_"Z"), "asOf":($zdate(asOfH, 3)), "until":(p.requestedDelivery),
+        "shippable":(p.shippable), "minStock":(p.minStock), "owedToOpenOrders":(owed), "inboundOnTime":(onTime), "inboundPastEta":(overdue), "inboundLater":(after), "trucks":(trucks),
+        "projectedLow":(low), "projectedHigh":(high), "verdict":($select(low >= p.minStock: "covered", 1: "short"))}
+    set until = ##class(CrunchCo.API.Monday).D(p.requestedDelivery)
+    set out.summary = "Re-checked live: "_$fnumber(p.shippable, ",")_" on the shelf + "_$fnumber(onTime, ",")_" on trucks due by "_until_" - "_$fnumber(owed, ",")_
+        " owed to open orders = "_$fnumber(low, ",")_" by "_until_
+        $select(overdue: " ("_$fnumber(high, ",")_" if the "_$fnumber(overdue, ",")_" on trucks past their ETA come too)", 1: "")_
+        $select(out.verdict = "covered": ", not below the minimum of "_$fnumber(p.minStock, ",")_": no PO needed unless those trucks slip.",
+                1: ", below the minimum of "_$fnumber(p.minStock, ",")_": still short by "_$fnumber(p.minStock - low, ",")_".")
     quit out
 }
 
