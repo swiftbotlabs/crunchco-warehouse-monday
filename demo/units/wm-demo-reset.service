@@ -1,0 +1,5 @@
+[Unit]
+Description=Warehouse Monday online demo: data reset (restart the demo container from the clean image)
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl --user restart wm-demo.service

@@ -359,6 +359,17 @@ CLAIMS += [
     ("outlook intro", "The dashboard's \"%d items below minimum stock\" entry answers" % len(short)),
 ]
 
+# TL;DR "start here" line (shortage outlook) and the Tableau extract counts (rows of the committed CSV export)
+def csv_rows(name):
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "bi", "tableau", name), encoding="utf-8") as f:
+        return sum(1 for _ in f) - 1
+CLAIMS += [
+    ("start here", "**362 open store orders** (782 baskets, **$40,342**, all 10 stores) can't ship from stock on hand for 3 SKUs, and the parts they wait for are on **48 inbound trucks already past their ETA**."
+        .replace("362", str(osum["ordersWaiting"]), 1).replace("782", str(osum["baskets"]), 1).replace("$40,342", usd(osum["value"]), 1)
+        .replace("all 10", "all %d" % osum["stores"], 1).replace("for 3 SKUs", "for %d SKUs" % osum["skus"], 1).replace("**48 inbound", "**%d inbound" % osum["overdueTrucks"], 1)),
+    ("tableau extract", "(%d suppliers, %s shipments)" % (csv_rows("WhomToCall.csv"), "{:,}".format(csv_rows("SupplierShipment.csv")))),
+]
+
 # constants: numbers in the checked region that are not data. Each says what it is.
 CONSTANTS = [
     (r"^\| \d \| (Supplier on-time KPI|Next-expiring lot API|Humidity alerts|Warehouse dashboard)", "task numbers of the contest"),

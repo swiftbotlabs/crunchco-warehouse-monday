@@ -1,0 +1,12 @@
+[Unit]
+Description=Warehouse Monday online demo: IRIS/SCO container (fresh data on every start)
+[Service]
+ExecStart=/data/intersystems/demo/run_demo.sh
+ExecStop=/usr/bin/podman stop -t 20 wm-demo
+Restart=always
+RestartSec=20
+TimeoutStartSec=300
+StandardOutput=append:/data/intersystems/demo/run_demo.log
+StandardError=append:/data/intersystems/demo/run_demo.log
+[Install]
+WantedBy=default.target

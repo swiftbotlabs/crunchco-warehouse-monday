@@ -1,0 +1,7 @@
+CallRank,Supplier,Action,Priority,KeptPct,NeedPct,Delivered,KeptPromise,MetNeed,LateTrucksOnRoad,PastOurNeedDate,UnitsOnLateTrucks,ValueOnLateTrucks,FirstNeedDate
+6,Cocoa Ridge Chocolatiers,Ask for dates they can keep,68,67,89.5,276,185,247,5,4,2350,12673,2026-12-02
+1,Golden Oven Bakery,Call now,77.35,56.5,63.7,292,165,186,3,0,1760,9685,2026-12-12
+5,Harvest Hollow Nut Co.,Ask for dates they can keep,68,61.8,92.7,259,160,240,3,3,1750,10475,2026-12-05
+3,North Pole Confections,Ask for dates they can keep,68,55.6,94.4,304,169,287,3,1,1690,9165,2026-12-05
+2,Prairie Crunch Snacks,Call now,77.27,57.3,59.6,267,153,159,7,3,3460,15563,2026-12-02
+4,Ribbon & Box Packaging,Ask for dates they can keep,68,60.2,97.4,269,162,262,2,1,1440,9433,2026-12-03

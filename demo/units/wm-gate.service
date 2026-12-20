@@ -1,0 +1,11 @@
+[Unit]
+Description=Warehouse Monday online demo: allowlist gate in front of the demo container
+[Service]
+EnvironmentFile=/home/agent/agent/secrets/wm_demo.env
+ExecStart=/usr/bin/python3 -I -u /data/intersystems/demo/gate.py
+Restart=always
+RestartSec=5
+StandardOutput=append:/data/intersystems/demo/gate.log
+StandardError=append:/data/intersystems/demo/gate.log
+[Install]
+WantedBy=default.target

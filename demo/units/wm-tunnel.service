@@ -1,0 +1,12 @@
+[Unit]
+Description=Warehouse Monday online demo: cloudflared quick tunnel to the gate + Worker TUNNEL_URL sync
+After=wm-gate.service
+[Service]
+EnvironmentFile=/home/agent/agent/secrets/cloudflare.env
+ExecStart=/usr/bin/python3 -I -u /data/intersystems/demo/tunnel_sync.py
+Restart=always
+RestartSec=15
+StandardOutput=append:/data/intersystems/demo/tunnel.log
+StandardError=append:/data/intersystems/demo/tunnel.log
+[Install]
+WantedBy=default.target

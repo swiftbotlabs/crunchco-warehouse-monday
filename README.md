@@ -2,7 +2,12 @@
 
 **TL;DR.** One screen that tells Sam, the CrunchCo warehouse manager, what to do first on a Monday morning in December
 (today is **Friday 11 December 2026** in the contest data; the demo clock is 07:00 that morning). It is built on
-InterSystems Supply Chain Orchestrator (SCO) and covers all four contest tasks:
+InterSystems Supply Chain Orchestrator (SCO) and covers all four contest tasks.
+
+**Start here, the number Sam needs first:** **362 open store orders** (782 baskets, **$40,342**, all 10 stores) can't ship
+from stock on hand for 3 SKUs, and the parts they wait for are on **48 inbound trucks already past their ETA**. The
+[shortage outlook](#9-shortage-outlook-open-orders-waiting-on-a-truck) names each order, store and SKU and the truck it
+waits on; "Do this first" turns that into supplier calls and a draft purchase order written back into SCO.
 
 | # | Task | What we built | Where |
 |---|------|---------------|-------|
@@ -24,7 +29,7 @@ at the stores today; the four short parts mean up to **144 baskets a day ($8,229
 the overdue trucks don't arrive; and **20,531 units** ($91,646 at purchase cost) expire within a week, the first lot on Sat Dec 12.
 Every entry shows its numbers and how they add up ([all nine](#review-questions-answered)).
 
-**Demo video:** <!--VIDEO_TLDR-->[Sam's Monday morning, 3:58](https://youtu.be/mTuWfIQzfhc)<!--/VIDEO_TLDR-->
+<!--DEMO_TLDR--><!--/DEMO_TLDR-->**Demo video:** <!--VIDEO_TLDR-->[Sam's Monday morning, 3:58](https://youtu.be/mTuWfIQzfhc)<!--/VIDEO_TLDR-->
 
 ![Warehouse Monday, first screen](docs/screenshots/dashboard-first-screen.png)
 
@@ -487,6 +492,15 @@ with its units and dollars), and `tests/e2e/bi_dashboard_e2e.py` signs in to Sup
 KPIs and every row of *Whom to call* with the app's API, picks a supplier in the filter bar and checks that the charts
 follow (34 checks, [recorded run](tests/e2e/bi-recorded-run.txt)).
 
+<a name="tableau-sams-supplier-calls"></a>
+#### Tableau: Sam's supplier calls
+
+`scripts/tableau-extract.sh` exports the two IRIS views, `CrunchCo_BI.WhomToCall` (one row per supplier, ranked) and
+`CrunchCo_BI.SupplierShipment` (one row per shipment), from the running app to `bi/tableau/*.csv`; the files in the
+repository are that export from a clean build (6 suppliers, 1,777 shipments). Tableau Public's web editor cannot open a
+live connection to a server on your machine, so it works from this extract; with Tableau Desktop, connect live instead
+to IRIS over ODBC or JDBC as the read-only login `bireader` (namespace `SC`) and pick the same two views.<!--TABLEAU--><!--/TABLEAU-->
+
 ### 9. Shortage outlook: open orders waiting on a truck
 
 The dashboard's "4 items below minimum stock" entry answers *are we below a reorder line?* — a static threshold. The
@@ -572,6 +586,28 @@ Superset reaches IRIS by the service name `crunchco`, which Docker Compose resol
 aardvark-dns. If `docker compose logs superset` says `IRIS not reachable`, your Podman has no aardvark-dns: start it
 with the IRIS container's address, `BI_IRIS_HOST=$(podman inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' crunchco) podman-compose --profile bi up -d --force-recreate --no-deps superset`
 (`--no-deps` leaves the IRIS container as it is).
+
+<a name="online-demo"></a>
+### Online demo
+
+The live demo runs this repository's clean Docker image (commit of the judged code) and is open without a sign-in. How
+it is put on the internet is in [`demo/`](demo/), so you can check that nothing but the app is exposed:
+
+- **The app container** starts from the clean image on every start (`demo/run_demo.sh`), which is also the data reset:
+  a timer restarts it every 6 hours. Only its web port is published, on `127.0.0.1`; no superserver port. CPU, memory
+  and process limits are set.
+- **A limited IRIS user** `demo` (`demo/setup_demo_user.os`): it reads what the dashboard reads and can make the
+  dashboard's two write-backs (close an SCO issue, draft a purchase order), through the role `CrunchCoWarehouseLead`
+  and SCO's own business-user roles; the published default passwords are changed and `_SYSTEM` and `Admin` disabled.
+- **An allowlist gate** (`demo/gate.py`, Python standard library only) in front of the container passes only the
+  dashboard's three static files and the app's ten REST routes, with fixed query parameters, small JSON bodies and per-
+  visitor and global rate limits. The management portal, `/csp/*`, SCO's own REST APIs and every other path answer 404.
+  It signs each API call in as `demo`, so the browser never holds a password.
+- **A Cloudflare Worker** (`demo/worker/`) gives the stable URL and forwards to the gate through an outbound-only
+  Cloudflare tunnel, adding a key that only the Worker holds; the tunnel address alone opens nothing.
+- **Tests:** `demo/tests/gate_test.py` (allowed and refused routes, refused login parameters, request framing, and a
+  refused request can't smuggle a second one onto the connection, checked against a gate without the fix) and
+  `demo/tests/browser_check.py` (the dashboard opens signed in, desktop and phone width, no console errors).
 
 ### IPM (into an existing SCO instance)
 
@@ -727,7 +763,7 @@ Bonus claims for the contest, in the organisers' template (Bonus Title | Proof |
 | First article on Developer Community (2) | <!--ARTICLE-->[Five things I learned building on Supply Chain Orchestrator's KPI and Issue APIs](https://community.intersystems.com/post/five-things-i-learned-building-supply-chain-orchestrators-kpi-and-issue-apis)<!--/ARTICLE--> | <!--ARTICLE_ADDED-->+<!--/ARTICLE_ADDED--> |
 | Online demo (2) | <!--DEMO-->not yet<!--/DEMO--> | <!--DEMO_ADDED-->-<!--/DEMO_ADDED--> |
 | Complete the survey (1) | <!--SURVEY-->Completed on Dec 19, 2026 ([confirmation](docs/survey-submitted.png))<!--/SURVEY--> | <!--SURVEY_ADDED-->+<!--/SURVEY_ADDED--> |
-| Business Intelligence visualization (3) | Not claimed: the organisers accept only Power BI and Tableau for this bonus (their answer under the technology-bonuses post, Dec 7). We still ship an Apache Superset report on SCO's data in IRIS, because it answers Sam's question: the dashboard *Sam's supplier calls* lets him pick a supplier, review its late shipments against both dates, and see whom to call first ([section 8](#8-external-bi-apache-superset-on-scos-data)). | - |
+| Business Intelligence visualization (3) | <!--BI-->Not claimed yet: the organisers accept only Power BI and Tableau for this bonus (their answer under the technology-bonuses post, Dec 7). We ship an Apache Superset report on SCO's data in IRIS, because it answers Sam's question: the dashboard *Sam's supplier calls* lets him pick a supplier, review its late shipments against both dates, and see whom to call first ([section 8](#8-external-bi-apache-superset-on-scos-data)), and the same two views exported for Tableau ([Tableau](#tableau-sams-supplier-calls)).<!--/BI--> | <!--BI_ADDED-->-<!--/BI_ADDED--> |
 | Second article on Developer Community (1) | Spanish translation of the first article: [Cinco cosas que aprendí construyendo sobre las API de KPI e Issues de Supply Chain Orchestrator](https://es.community.intersystems.com/post/cinco-cosas-que-aprend%C3%AD-construyendo-sobre-las-api-de-kpi-e-issues-de-supply-chain) | + |
 
 ## Bugs we hit in SCO

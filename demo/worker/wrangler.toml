@@ -1,0 +1,5 @@
+name = "warehouse-monday"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+# secrets (wrangler secret put): GATE_KEY = WM_GATE_KEY, TUNNEL_URL = the current cloudflared quick-tunnel origin
