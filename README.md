@@ -29,7 +29,9 @@ at the stores today; the four short parts mean up to **144 baskets a day ($8,229
 the overdue trucks don't arrive; and **20,531 units** ($91,646 at purchase cost) expire within a week, the first lot on Sat Dec 12.
 Every entry shows its numbers and how they add up ([all nine](#review-questions-answered)).
 
-<!--DEMO_TLDR--><!--/DEMO_TLDR-->**Demo video:** <!--VIDEO_TLDR-->[Sam's Monday morning, 3:58](https://youtu.be/mTuWfIQzfhc)<!--/VIDEO_TLDR-->
+<!--DEMO_TLDR-->**Try it live, no sign-in:** https://warehouse-monday.swiftbotlab.workers.dev (shared sandbox, data resets every 6 hours)
+
+<!--/DEMO_TLDR-->**Demo video:** <!--VIDEO_TLDR-->[Sam's Monday morning, 3:58](https://youtu.be/mTuWfIQzfhc)<!--/VIDEO_TLDR-->
 
 ![Warehouse Monday, first screen](docs/screenshots/dashboard-first-screen.png)
 
@@ -761,7 +763,7 @@ Bonus claims for the contest, in the organisers' template (Bonus Title | Proof |
 | Find a bug in SCO (up to 3) | <!--BUGS-->Two new reproducible bugs filed: [#107](https://github.com/intersystems-community/sco-bug-reports/issues/107) (order line uids rewritten on POST, then deleted by PUT) and [#108](https://github.com/intersystems-community/sco-bug-reports/issues/108) (closeissue saves a non-string comment as an object reference). See [Bugs we hit in SCO](#bugs-we-hit-in-sco)<!--/BUGS--> | <!--BUGS_ADDED-->+<!--/BUGS_ADDED--> |
 | Video, 5 min or less (3) | <!--VIDEO-->[Sam's Monday morning, 3:58](https://youtu.be/mTuWfIQzfhc)<!--/VIDEO--> | <!--VIDEO_ADDED-->+<!--/VIDEO_ADDED--> |
 | First article on Developer Community (2) | <!--ARTICLE-->[Five things I learned building on Supply Chain Orchestrator's KPI and Issue APIs](https://community.intersystems.com/post/five-things-i-learned-building-supply-chain-orchestrators-kpi-and-issue-apis)<!--/ARTICLE--> | <!--ARTICLE_ADDED-->+<!--/ARTICLE_ADDED--> |
-| Online demo (2) | <!--DEMO-->not yet<!--/DEMO--> | <!--DEMO_ADDED-->-<!--/DEMO_ADDED--> |
+| Online demo (2) | <!--DEMO-->https://warehouse-monday.swiftbotlab.workers.dev (no sign-in: the page signs you in as a limited demo user; write-backs are real SCO writes; data resets every 6 hours; how it is hosted: [Online demo](#online-demo))<!--/DEMO--> | <!--DEMO_ADDED-->+<!--/DEMO_ADDED--> |
 | Complete the survey (1) | <!--SURVEY-->Completed on Dec 19, 2026 ([confirmation](docs/survey-submitted.png))<!--/SURVEY--> | <!--SURVEY_ADDED-->+<!--/SURVEY_ADDED--> |
 | Business Intelligence visualization (3) | <!--BI-->Not claimed yet: the organisers accept only Power BI and Tableau for this bonus (their answer under the technology-bonuses post, Dec 7). We ship an Apache Superset report on SCO's data in IRIS, because it answers Sam's question: the dashboard *Sam's supplier calls* lets him pick a supplier, review its late shipments against both dates, and see whom to call first ([section 8](#8-external-bi-apache-superset-on-scos-data)), and the same two views exported for Tableau ([Tableau](#tableau-sams-supplier-calls)).<!--/BI--> | <!--BI_ADDED-->-<!--/BI_ADDED--> |
 | Second article on Developer Community (1) | Spanish translation of the first article: [Cinco cosas que aprendí construyendo sobre las API de KPI e Issues de Supply Chain Orchestrator](https://es.community.intersystems.com/post/cinco-cosas-que-aprend%C3%AD-construyendo-sobre-las-api-de-kpi-e-issues-de-supply-chain) | + |
