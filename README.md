@@ -739,6 +739,11 @@ PoC PASSED - decided from the dashboard, wrote a purchase order into SCO (CC-DRA
 
 ## Tests
 
+**Recorded clean-clone run of the judged code:** [`tests/clean-install-run.txt`](tests/clean-install-run.txt): a fresh
+clone, `podman build --no-cache`, then the smoke test, the unit tests, the README-numbers check with its planted control,
+the browser write-back test and the PoC, each with its exit code. The IPM route from a fresh SCO container:
+[`tests/ipm-install-run.txt`](tests/ipm-install-run.txt).
+
 ```bash
 # unit tests (%UnitTest): 410 assertions, exit code 0 only if all pass (a failed fixture or a test class with no
 # assertion counts as a failure too)

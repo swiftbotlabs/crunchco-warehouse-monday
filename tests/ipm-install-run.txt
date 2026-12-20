@@ -1,0 +1,54 @@
+# IPM install record: a fresh SCO Community container, IPM installed, then the module loaded from a clean clone
+date_utc: 2026-12-20T14:15:28Z
+commit: f507a1fc87c0dfa4abf9a50841e7269260d21838
+container: containers.intersystems.com/intersystems/supplychainorchestrator-community:2026.1-1.7.3, nothing else installed
+
+$ iris session IRIS -U %SYS   (IPM installer, enable for SC)
+[%SYS|ZPM]	Activate SUCCESS2026-12-20 14:16:19 0 IPM.Installer: Installation succeeded at 2026-12-20 14:16:19
+%SYS> zpm 0.10.11
+%SYS> zpm 0.10.11
+SC>   zpm 0.10.11
+USER> zpm 0.10.11
+
+$ iris session IRIS -U SC:  zpm "load /tmp/mod -v"   (a copy of the clone without the dataset CSVs, so the installer downloads them)
+Building dependency graph...Done.
+[SC|crunchco-warehouse-monday]	Activate START
+0/8 Web applications /crunchco and /crunchco/api, TLS config for Open-Meteo
+1/8 Fetching the contest dataset (organisers' setup repository, pinned commit, SHA-256 checked)
+    17 downloaded, 0 already present
+2/8 Settings
+3/8 Weather in the current mode (demo; demo = replay aligned with the as-of date)
+4/8 Building cubes
+ERROR #20005: Unable to obtain the lock on cube 'SALESORDERCUBE' required by '%BuildOneCube'
+ERROR #20005: Unable to obtain the lock on cube 'SALESORDERCUBE' required by '%BuildOneCube'
+ERROR #20005: Unable to obtain the lock on cube 'SALESORDERCUBE' required by '%BuildOneCube'
+ERROR #20005: Unable to obtain the lock on cube 'SALESORDERCUBE' required by '%BuildOneCube'
+ERROR #20005: Unable to obtain the lock on cube 'SALESORDERCUBE' required by '%BuildOneCube'
+ERROR #20005: Unable to obtain the lock on cube 'SALESORDERCUBE' required by '%BuildOneCube'
+ERROR #20005: Unable to obtain the lock on cube 'SALESORDERLINECUBE' required by '%BuildOneCube'
+ERROR #20005: Unable to obtain the lock on cube 'SALESORDERLINECUBE' required by '%BuildOneCube'    SCO predefined cubes: ERROR #20005: Unable to obtain the lock on cube 'SALESORDERLINECUBE' required by '%BuildOneCube'
+5/8 Business KPIs (SCO KPI API)
+6/8 KPI issues (SCO Issue Management)
+7/8 Humidity integration in the SCO production
+    (transaction level 0 after this step, restored to 1)
+8/8 IRIS BI dashboard, and the read-only SQL login for external BI tools (bireader)
+Done. Open http://localhost:52773/crunchco/index.html
+[SC|crunchco-warehouse-monday]	Activate SUCCESS
+crunchco-warehouse-monday     1.0.2
+ERROR lines after Activate SUCCESS: 0
+
+$ curl -u superuser:SYS http://127.0.0.1:52796/crunchco/api/health   (after unexpiring the throwaway instance passwords)
+{"status":"ok","asOf":"2026-12-11","counts":{"inventoryLots":120,"purchaseOrders":1510},"humidityLastFetch":"2026-12-11T07:00"}
+HTTP 200
+$ curl -u superuser:SYS http://127.0.0.1:52796/crunchco/api/monday | first KPI values
+[('SupplierOnTimeDelivery', 60, 994, 1667), ('SupplierNeedDateMet', 83, 1381, 1667), ('ExpiringInventoryPct', 54, 66280, 122783)]
+actions: ['Ship 93 overdue store orders ($8,673)', 'Damp air at the docks Sat Dec 12 10:00 to Sun Dec 13 10:00 (est. 77% RH)']
+
+# Notes
+- The ERROR #20005 lines in step 4 are printed by SCO's own cube build: on a fresh instance SCO's background task is
+  building the same predefined cubes; the installer retries three times, then leaves them to that task. Our seven cubes
+  are built before that line, and the KPIs read back above.
+- Control, the same fresh container with the registry package 1.0.0 (before the fix), 2026-12-20T14:06Z (zpm "install crunchco-warehouse-monday" from the community registry):
+    [SC|crunchco-warehouse-monday]	Activate SUCCESS
+    ERROR! ObjectScript error: <COMMAND>LoadNewModule+170^%IPM.Utils.Module.1 *NoTransaction
+    crunchco-warehouse-monday     1.0.0

@@ -1,0 +1,316 @@
+# Clean-clone install record
+date_utc: 2026-12-20T14:11:31Z
+commit: f507a1fc87c0dfa4abf9a50841e7269260d21838
+tree: 1669b9091cde460963de8850213936a15d7d5a59
+machine: x86_64, 12 CPUs, 23 GB RAM; podman version 5.7.0
+clone: fresh git clone, 0 local changes; dataset CSVs in data/dataset before the build: 0
+base image: containers.intersystems.com/intersystems/supplychainorchestrator-community:2026.1-1.7.3 (already pulled; every layer of ours rebuilt with --no-cache)
+$ podman build --no-cache -t crunchco-clean:f507a1f .
+STEP 1/10: FROM containers.intersystems.com/intersystems/supplychainorchestrator-community:2026.1-1.7.3
+STEP 2/10: ENV APP_DIR=/home/irisowner/crunchco
+time="2026-12-20T19:41:31+05:30" level=warning msg="HEALTHCHECK is not supported for OCI image format and will be ignored. Must use `docker` format"
+--> b9148238b41c
+STEP 3/10: WORKDIR /opt/irisbuild
+time="2026-12-20T19:41:31+05:30" level=warning msg="HEALTHCHECK is not supported for OCI image format and will be ignored. Must use `docker` format"
+--> ef8ad89cbcb6
+STEP 4/10: COPY --chown=irisowner:irisowner src ${APP_DIR}/src
+time="2026-12-20T19:41:31+05:30" level=warning msg="HEALTHCHECK is not supported for OCI image format and will be ignored. Must use `docker` format"
+--> 52a590eacf9c
+STEP 5/10: COPY --chown=irisowner:irisowner kpi ${APP_DIR}/kpi
+time="2026-12-20T19:41:32+05:30" level=warning msg="HEALTHCHECK is not supported for OCI image format and will be ignored. Must use `docker` format"
+--> 0f105fd6d954
+STEP 6/10: COPY --chown=irisowner:irisowner data ${APP_DIR}/data
+time="2026-12-20T19:41:32+05:30" level=warning msg="HEALTHCHECK is not supported for OCI image format and will be ignored. Must use `docker` format"
+--> a40655b94682
+STEP 7/10: COPY --chown=irisowner:irisowner web ${APP_DIR}/web
+time="2026-12-20T19:41:32+05:30" level=warning msg="HEALTHCHECK is not supported for OCI image format and will be ignored. Must use `docker` format"
+--> aecaa9288e94
+STEP 8/10: COPY --chown=irisowner:irisowner iris.script /opt/irisbuild/iris.script
+time="2026-12-20T19:41:32+05:30" level=warning msg="HEALTHCHECK is not supported for OCI image format and will be ignored. Must use `docker` format"
+--> b51e0b6a99c2
+STEP 9/10: ARG BI_PASSWORD=bireader
+time="2026-12-20T19:41:33+05:30" level=warning msg="HEALTHCHECK is not supported for OCI image format and will be ignored. Must use `docker` format"
+--> cce32d0b3d86
+STEP 10/10: RUN iris start IRIS  && iris session IRIS < /opt/irisbuild/iris.script  && iris stop IRIS quietly
+Using 'iris.cpf' configuration file
+Starting Control Process
+Global buffer setting requires attention.  Auto-selected 25% of total memory.
+Allocated 7478MB shared memory
+6006MB global buffers, 600MB routine buffers
+This copy of InterSystems IRIS has been licensed for use exclusively by:
+ISC Supply Chain
+Copyright (c) 1986-2026 by InterSystems Corporation
+Any other use is a violation of your license agreement
+2 alert(s) during startup. See messages.log for details.
+Starting IRIS
+Node: 2d32f420dcc9, Instance: IRIS
+USER>
+%SYS>
+%SYS>
+%SYS>
+SC>
+SC>
+SC>
+0/8 Web applications /crunchco and /crunchco/api, TLS config for Open-Meteo
+1/8 Fetching the contest dataset (organisers' setup repository, pinned commit, SHA-256 checked)
+    17 downloaded, 0 already present
+    Loading the CrunchCo dataset into SC_Data
+SC_Data.Location             17 rows  0 errors  unused headers: -
+SC_Data.Carrier               3 rows  0 errors  unused headers: -
+SC_Data.Product              24 rows  0 errors  unused headers: -
+SC_Data.Supplier              6 rows  0 errors  unused headers: -
+SC_Data.Customer             10 rows  0 errors  unused headers: -
+SC_Data.BOM                  39 rows  0 errors  unused headers: -
+SC_Data.InventoryThreshold     24 rows  0 errors  unused headers: -
+SC_Data.DemandPlan           38 rows  0 errors  unused headers: -
+SC_Data.ProductInventory    120 rows  0 errors  unused headers: -
+SC_Data.PurchaseOrder      1510 rows  0 errors  unused headers: -
+SC_Data.PurchaseOrderLine   2974 rows  0 errors  unused headers: -
+SC_Data.SupplyShipment     1777 rows  0 errors  unused headers: -
+SC_Data.SupplyShipmentLine   2786 rows  0 errors  unused headers: -
+SC_Data.SalesOrder         3620 rows  0 errors  unused headers: -
+SC_Data.SalesOrderLine     7161 rows  0 errors  unused headers: -
+SC_Data.SalesShipment      4204 rows  0 errors  unused headers: -
+SC_Data.SalesShipmentLine   6625 rows  0 errors  unused headers: -
+2/8 Settings
+3/8 Weather in the current mode (demo; demo = replay aligned with the as-of date)
+    168 hourly readings, 1 damp spell(s)
+4/8 Building cubes
+    CrunchCoSupplierDelivery built
+    CrunchCoSupplierDelivered built
+    CrunchCoInventory built
+    CrunchCoSalesOrders built
+    CrunchCoSalesLines built
+    CrunchCoHumidity built
+    CrunchCoIntegrationEvents built
+ERROR #20005: Unable to obtain the lock on cube 'SALESORDERCUBE' required by '%BuildOneCube'
+ERROR #20005: Unable to obtain the lock on cube 'SALESORDERCUBE' required by '%BuildOneCube'
+Building cube [SALESORDERCUBE]
+Deleting existing cube...
+Existing cube deleted.
+Building fact table:              0 fact(s) updated.    0% tasks complete
+Building fact table:          1,000 fact(s) updated.    0% tasks complete
+Building fact table:          3,000 fact(s) updated.    0% tasks complete
+Fact table built:             3,620 fact(s) (1 worker(s) used)
+Building indices...               0 fact(s) processed.   0% tasks complete
+Fact indices built:           3,620 fact(s) (1 worker(s) used)
+Processing iKnow Indices...
+Complete
+Elapsed time:                  4.366567s
+Source expression time:        3.263757s
+Synchronize after build...
+Synchronizing cube [SALESORDERCUBE]
+0 fact(s) updated asynchronously
+Elapsed time: .000047s
+Purging cache...
+Build completed: 2026-12-20 14:12:30
+Building cube [SALESORDERLINECUBE]
+Deleting existing cube...
+Existing cube deleted.
+Building fact table:              0 fact(s) updated.    0% tasks complete
+Building fact table:          3,000 fact(s) updated.    0% tasks complete
+Fact table built:             7,161 fact(s) (1 worker(s) used)
+Building indices...               0 fact(s) processed.   0% tasks complete
+Fact indices built:           7,161 fact(s) (1 worker(s) used)
+Processing iKnow Indices...
+Complete
+Elapsed time:                  3.831132s
+Source expression time:        2.233962s
+Synchronize after build...
+Synchronizing cube [SALESORDERLINECUBE]
+0 fact(s) updated asynchronously
+Elapsed time: .000063s
+Purging cache...
+Build completed: 2026-12-20 14:12:34
+Building cube [SALESSHIPMENTCUBE]
+Deleting existing cube...
+Existing cube deleted.
+Building fact table:              0 fact(s) updated.    0% tasks complete
+Building fact table:          2,000 fact(s) updated.    0% tasks complete
+Fact table built:             4,204 fact(s) (1 worker(s) used)
+Building indices...               0 fact(s) processed.   0% tasks complete
+Fact indices built:           4,204 fact(s) (1 worker(s) used)
+Processing iKnow Indices...
+Complete
+Elapsed time:                  3.029507s
+Source expression time:        1.103516s
+Synchronize after build...
+Synchronizing cube [SALESSHIPMENTCUBE]
+No changes detected.
+Purging cache...
+Build completed: 2026-12-20 14:12:37
+Building cube [SUPPLYSHIPMENTCUBE]
+Deleting existing cube...
+Existing cube deleted.
+Building fact table:              0 fact(s) updated.    0% tasks complete
+Fact table built:             1,777 fact(s) (1 worker(s) used)
+Building indices...               0 fact(s) processed.   0% tasks complete
+Fact indices built:           1,777 fact(s) (1 worker(s) used)
+Processing iKnow Indices...
+Complete
+Elapsed time:                  1.842703s
+Source expression time:        0.488103s
+Synchronize after build...
+Synchronizing cube [SUPPLYSHIPMENTCUBE]
+No changes detected.
+Purging cache...
+Build completed: 2026-12-20 14:12:40
+Building cube [CONSOLIDATEDINVENTORYCUBE]
+Deleting existing cube...
+Existing cube deleted.
+Building fact table:              0 fact(s) updated.    0% tasks complete
+Fact table built:                 0 fact(s) (1 worker(s) used)
+Building indices...               0 fact(s) processed.   0% tasks complete
+Fact indices built:               0 fact(s) (1 worker(s) used)
+Processing iKnow Indices...
+Complete
+Elapsed time:                  0.051138s
+Source expression time:        0.000000s
+Synchronize after build...
+Synchronizing cube [CONSOLIDATEDINVENTORYCUBE]
+No changes detected.
+Purging cache...
+Build completed: 2026-12-20 14:12:40
+Building cube [PREDICTEDINVENTORYCUBE]
+Deleting existing cube...
+Existing cube deleted.
+Building fact table:              0 fact(s) updated.    0% tasks complete
+Fact table built:                 0 fact(s) (1 worker(s) used)
+Building indices...               0 fact(s) processed.   0% tasks complete
+Fact indices built:               0 fact(s) (1 worker(s) used)
+Processing iKnow Indices...
+Complete
+Elapsed time:                  0.050725s
+Source expression time:        0.000000s
+Purging cache...
+Build completed: 2026-12-20 14:12:40
+Building cube [PRODUCTINVENTORYCUBE]
+Deleting existing cube...
+Existing cube deleted.
+Building fact table:              0 fact(s) updated.    0% tasks complete
+Fact table built:               120 fact(s) (1 worker(s) used)
+Building indices...               0 fact(s) processed.   0% tasks complete
+Fact indices built:             120 fact(s) (1 worker(s) used)
+Processing iKnow Indices...
+Complete
+Elapsed time:                  0.658751s
+Source expression time:        0.019461s
+Synchronize after build...
+Synchronizing cube [PRODUCTINVENTORYCUBE]
+No changes detected.
+Purging cache...
+Build completed: 2026-12-20 14:12:41
+Building cube [ISSUECUBE]
+Deleting existing cube...
+Existing cube deleted.
+Building fact table:              0 fact(s) updated.    0% tasks complete
+Fact table built:                 1 fact(s) (1 worker(s) used)
+Building indices...               0 fact(s) processed.   0% tasks complete
+Fact indices built:               1 fact(s) (1 worker(s) used)
+Processing iKnow Indices...
+Complete
+Elapsed time:                  0.709338s
+Source expression time:        0.000173s
+Synchronize after build...
+Synchronizing cube [ISSUECUBE]
+No changes detected.
+Purging cache...
+Build completed: 2026-12-20 14:12:42
+    SCO predefined cubes: built
+5/8 Business KPIs (SCO KPI API)
+    ExpiringInventoryPct = 54
+    InboundShipmentsLate = 27
+    IntegrationErrors = 0
+    LateSalesOrders = 157
+    RevenueByProduct = 361968.39
+    SupplierNeedDateMet = 83
+    SupplierOnTimeDelivery = 60
+    WarehouseDampRisk = 77
+6/8 KPI issues (SCO Issue Management)
+    InboundShipmentsLate: {"kpi":"InboundShipmentsLate","totalImpactedRecords":27,"newIssue":27,"existIssue":0,"closedIssue":0}
+    LateSalesOrders: {"kpi":"LateSalesOrders","totalImpactedRecords":157,"newIssue":157,"existIssue":0,"closedIssue":0}
+7/8 Humidity integration in the SCO production
+8/8 IRIS BI dashboard, and the read-only SQL login for external BI tools (bireader)
+Replacing: CrunchCo/Supplier on-time delivery.pivot
+Replacing: CrunchCo/Supplier on-time by week.pivot
+Replacing: CrunchCo/Inventory by expiry.pivot
+Replacing: CrunchCo/Late store orders.pivot
+Replacing: CrunchCo/Revenue by basket.pivot
+Replacing: CrunchCo/Dock humidity by day.pivot
+Replacing: CrunchCo/Integration errors.pivot
+Replacing: CrunchCo/Monday Morning.dashboard
+Imported 8 items.
+Encountered 0 errors during import.
+Done. Open http://localhost:52773/crunchco/index.html
+SC>
+SC>
+COMMIT crunchco-clean:f507a1f
+time="2026-12-20T19:44:45+05:30" level=warning msg="HEALTHCHECK is not supported for OCI image format and will be ignored. Must use `docker` format"
+--> ae4a6d8323e1
+Successfully tagged localhost/crunchco-clean:f507a1f
+ae4a6d8323e1d5507f3db2cd9c50a0ba1f50fb088b3b4af7ec13222eea695ebd
+build rc=0 in 202 s
+$ podman run -d --name wm-clean --memory 1500m --memory-swap 2500m -p 127.0.0.1:52795:52773 crunchco-clean:f507a1f --check-caps false
+2be51193d37064d6b07a79dae6421145ad98c6d702683a5e03c7d3e2ae08942e
+health 200 after about 6 s
+$ BASE=http://127.0.0.1:52795 scripts/smoke.sh
+ok   200 http://127.0.0.1:52795/crunchco/api/health [j["status"]=="ok"]
+ok   401 http://127.0.0.1:52795/crunchco/api/lots/next/PART003 
+ok   200 http://127.0.0.1:52795/crunchco/api/lots/next/PART003 [j["lot"]["expirationDate"]>="2027-01-01" and j["skipped"]["tooSoon"]["lots"]>0]
+ok   200 http://127.0.0.1:52795/crunchco/api/lots/next?item=part003 [j["item"]["id"]=="PART003"]
+ok   404 http://127.0.0.1:52795/crunchco/api/lots/next/NOPE123 [j["error"]["code"]=="ITEM_NOT_FOUND"]
+ok   404 http://127.0.0.1:52795/crunchco/api/lots/next/PROD001 [j["error"]["code"]=="NO_STOCK" and len(j["error"]["details"]["components"])>0]
+ok   404 http://127.0.0.1:52795/crunchco/api/lots/next/PART003?asOf=2029-01-01 [j["error"]["code"]=="NO_SHIPPABLE_LOT"]
+ok   400 http://127.0.0.1:52795/crunchco/api/lots/next/PART003?asOf=2027-02-30 [j["error"]["code"]=="BAD_DATE"]
+ok   400 http://127.0.0.1:52795/crunchco/api/lots/next/PART003?minDays=999 [j["error"]["code"]=="BAD_MIN_DAYS"]
+ok   400 http://127.0.0.1:52795/crunchco/api/lots/next/bad%20id [j["error"]["code"]=="BAD_ITEM"]
+ok   200 http://127.0.0.1:52795/crunchco/api/monday [len(j["actions"])>=3 and len(j["kpis"])>=5 and all(k.get("value") is not None for k in j["kpis"])]
+ok   200 http://127.0.0.1:52795/crunchco/api/monday [j["humidity"]["mode"] in ("demo","live") and (j["humidity"]["mode"]!="demo" or j["humidity"]["fetchedAt"]=="2026-12-11T07:00")]
+ok   200 http://127.0.0.1:52795/crunchco/api/monday ["groups" in j["integration"] and any(k["name"]=="IntegrationErrors" for k in j["kpis"])]
+ok   200 http://127.0.0.1:52795/crunchco/api/monday [all(a.get("cost") and "error" not in a["cost"] and a["cost"]["units"]>=0 and len(a["cost"]["math"])>0 and "usd" in a["cost"] for a in j["actions"])]
+ok   200 http://127.0.0.1:52795/crunchco/api/monday [j["lateTrucks"]=={"pastNeedDate":27,"pastPromise":23,"both":19,"needOnly":8,"promiseOnly":4} and j["lateTrucks"]["pastNeedDate"]==j["lateTrucks"]["both"]+j["lateTrucks"]["needOnly"] and j["lateTrucks"]["pastPromise"]==j["lateTrucks"]["both"]+j["lateTrucks"]["promiseOnly"]]
+ok   200 http://127.0.0.1:52795/crunchco/api/outlook [j["summary"]["ordersWaiting"]==362 and j["summary"]["stores"]==10 and len(j["skus"])==3 and {s["part"] for s in j["skus"]}=={"PART001","PART004","PART008"}]
+ok   200 http://127.0.0.1:52795/crunchco/api/outlook [all(s["openOrderDemand"]>s["onHand"] for s in j["skus"]) and bool(j["orders"]) and all(o["shortParts"] and o["shortParts"][0]["waitingOnTruck"] for o in j["orders"])]
+ok   400 http://127.0.0.1:52795/crunchco/api/humidity/refresh?mode=bogus [j["error"]["code"]=="BAD_MODE"]
+ok   200 http://127.0.0.1:52795/api/SC/scbi/v1/kpi/values/SupplierOnTimeDelivery [j["values"][0]["details"]["rawValue"]==994 and j["values"][0]["details"]["baseValue"]==1667]
+ok   200 http://127.0.0.1:52795/api/SC/scbi/v1/kpi/values/SupplierNeedDateMet [j["values"][0]["details"]["rawValue"]==1381 and j["values"][0]["details"]["baseValue"]==1667]
+ok   200 http://127.0.0.1:52795/api/SC/scbi/v1/kpi/values/SupplierOnTimeDelivery?expandDimension=week [sum(v["details"]["rawValue"] for v in j["values"])==994]
+ok   200 http://127.0.0.1:52795/crunchco/api/monday [any(a.get("act") or a.get("drafts") for a in j["actions"])]
+ok   401 http://127.0.0.1:52795/crunchco/api/actions/close-issue 
+ok   415 http://127.0.0.1:52795/crunchco/api/actions/close-issue [j["error"]["code"]=="UNSUPPORTED_MEDIA_TYPE"]
+ok   403 http://127.0.0.1:52795/crunchco/api/actions/close-issue [j["error"]["code"]=="CROSS_ORIGIN"]
+ok   404 http://127.0.0.1:52795/crunchco/api/actions/close-issue [j["error"]["code"]=="ISSUE_NOT_FOUND"]
+ok   409 http://127.0.0.1:52795/crunchco/api/actions/draft-po [j["error"]["code"]=="NOT_SHORT"]
+ok   200 http://127.0.0.1:52795/crunchco/api/actions/log [any(e["target"]=="SMOKE-NO-SUCH-ISSUE" and e["httpStatus"]==404 for e in j["entries"])]
+ok   200 http://127.0.0.1:52795/crunchco/index.html 
+ok   403 http://127.0.0.1:52795/crunchco/api/monday [j["error"]["code"]=="BI_READER_ONLY"]
+ok   403 http://127.0.0.1:52795/crunchco/api/outlook [j["error"]["code"]=="BI_READER_ONLY"]
+ok   403 http://127.0.0.1:52795/api/SC/scdata/v1/issues 
+SMOKE PASSED: 32 checks
+smoke rc=0
+$ podman exec wm-clean iris session IRIS -U SC '##class(CrunchCo.Tests.Run).Main()'   (last lines)
+unit rc=0
+  Skipping deleting classes 
+  (root) passed
+Use the following URL to view the result:
+All PASSED
+CRUNCHCO TESTS: 410 assertions passed, 0 failed
+$ python3 tests/readme_numbers.py http://127.0.0.1:52795 --tests-log <unit test output>
+claims: 105 (105 found)
+numbers in the checked region: 455; named constants used: 38 kinds
+README NUMBERS: PASS
+readme_numbers rc=0
+$ python3 tests/readme_numbers.py http://127.0.0.1:52795 --plant   # control: must exit 1
+FAIL UNCHECKED 42       in: Sam saves 42 minutes a morning.
+README NUMBERS: FAIL (planted control)
+plant rc=1
+$ tests/e2e/run.sh http://127.0.0.1:52795
+ok   restore: its line CC-DRAFT-PART001-20261211-10 deleted
+ok   restore: issue HUM-LOC-WARE-001-DEMO-20261212100000 reads back as before (every field but lastUpdatedTime)
+ok   restore: the dashboard offers both buttons again
+E2E PASSED: 36 checks
+e2e rc=0
+$ BASE=http://127.0.0.1:52795 scripts/poc.sh   (last lines)
+  result=closed  issue status now: closed  (via SC.Core.API.KPI.IssueApiImpl.CloseIssue)
+PoC PASSED - decided from the dashboard, wrote a purchase order into SCO (CC-DRAFT-PART001-20261211), confirmed it persisted, and closed the humidity issue. As of 2026-12-11.
+poc rc=0
