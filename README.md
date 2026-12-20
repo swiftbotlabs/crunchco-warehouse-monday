@@ -616,6 +616,13 @@ it is put on the internet is in [`demo/`](demo/), so you can check that nothing 
 The app is an IPM module (`module.xml`). In the `SC` namespace of an SCO instance with IPM installed:
 
 <!--IPM_INSTALL-->
+
+From the community registry:
+
+```objectscript
+zpm "install crunchco-warehouse-monday"
+```
+
 <!--/IPM_INSTALL-->
 
 From a clone:
