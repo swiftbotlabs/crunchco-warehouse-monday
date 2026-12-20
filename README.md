@@ -18,7 +18,7 @@ back into SCO.
 
 <!--DEMO_TLDR-->**Try it live, no sign-in:** https://warehouse-monday.swiftbotlab.workers.dev (shared sandbox, data resets every 6 hours)
 
-<!--/DEMO_TLDR-->**Demo video:** <!--VIDEO_TLDR-->[Sam's Monday morning, 4:50](https://youtu.be/UTTGVVPywi0)<!--/VIDEO_TLDR-->
+<!--/DEMO_TLDR-->**Demo video:** <!--VIDEO_TLDR-->[Sam's Monday morning, 4:50](https://youtu.be/UTTGVVPywi0)<!--/VIDEO_TLDR--> · **On Open Exchange:** [Warehouse Monday](https://openexchange.intersystems.com/package/Warehouse-Monday-2)
 
 ```bash
 git clone https://github.com/swiftbotlabs/crunchco-warehouse-monday.git warehouse-monday && cd warehouse-monday
