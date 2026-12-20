@@ -626,7 +626,7 @@ zpm "load /path/to/warehouse-monday -v"
 
 It compiles the `CrunchCo` package, copies `data/`, `kpi/` and `web/` to `<mgr>/crunchco/`, and runs the installer.
 **Check it worked:** the command ends with `[SC|crunchco-warehouse-monday] Activate SUCCESS`, `zpm "list"` shows
-`crunchco-warehouse-monday 1.0.0`, and `scripts/smoke.sh` passes. (In SCO, IPM must be enabled for the SC namespace
+`crunchco-warehouse-monday 1.0.1`, and `scripts/smoke.sh` passes. (In SCO, IPM must be enabled for the SC namespace
 first: `zn "%SYS"  zpm "enable -map -namespaces SC"`.)
 
 ### What the installer does
