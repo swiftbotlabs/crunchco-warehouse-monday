@@ -127,7 +127,7 @@ On a clean machine with nothing cached, the whole install took **4 min 31 s** fr
 `scripts/measure_install.sh --empty-store` on an x86_64 VM with 12 vCPU and 23 GB RAM, podman 5.7.0; the 17 dataset
 files were already in `data/dataset`, so the build checked their SHA-256 instead of downloading them; record in
 `tests/install-time.txt`). `tests/e2e/run.sh` then clicks both write-back buttons in a real browser and checks the
-result through SCO's own data API (36 checks, [recorded run](tests/e2e/recorded-run.txt)).
+result through SCO's own data API (44 checks, [recorded run](tests/e2e/recorded-run.txt)).
 
 ## Answers to reviewer objections
 
@@ -809,7 +809,7 @@ the browser write-back test and the PoC, each with its exit code. The IPM route 
 [`tests/ipm-install-run.txt`](tests/ipm-install-run.txt).
 
 ```bash
-# unit tests (%UnitTest): 410 assertions, exit code 0 only if all pass (a failed fixture or a test class with no
+# unit tests (%UnitTest): 547 assertions, exit code 0 only if all pass (a failed fixture or a test class with no
 # assertion counts as a failure too)
 docker compose exec crunchco iris session IRIS -U SC '##class(CrunchCo.Tests.Run).Main()'
 # HTTP smoke test of the running container (32 checks; the write-back checks are all refused requests, so it changes nothing)
