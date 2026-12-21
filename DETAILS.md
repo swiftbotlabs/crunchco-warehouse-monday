@@ -8,8 +8,10 @@ document down to "Run it" is re-derived from the running app by `tests/readme_nu
 
 **TL;DR.** One screen that tells Sam, the CrunchCo warehouse manager, what to do first on a Monday morning in December
 (today is **Friday 11 December 2026** in the contest data; the demo clock is 07:00 that morning), and what waiting costs.
-It is built on InterSystems Supply Chain Orchestrator (SCO), covers all four contest tasks, and writes Sam's decisions
-back into SCO.
+Before it writes a purchase order into SCO, the server counts the shelf, the open store orders and the trucks due in
+time, and refuses an order the trucks already cover or whose numbers moved since Sam looked (HTTP 409, nothing written);
+the one order still needed goes in through SCO's own purchase order API and is read back, and "Done" closes the SCO issue
+with Sam's note. It is built on InterSystems Supply Chain Orchestrator (SCO) and covers all four contest tasks.
 
 **What the screen tells Sam this morning**
 
@@ -990,11 +992,13 @@ the entries above it change what happens today. But that entry also loses money 
 20,531 units ($91,646) expire before anyone can sell or donate them. A ranking by the cost of waiting would put it
 higher. That is a gap in the judged code; the "If it waits" figures under every entry are there so Sam can see it.
 
-**It does not use SCO's Scenario Analysis or Workflow.** The wait, reorder or rush comparison runs inside the app on
-SCO's live tables: for each short SKU it fills the open store orders in ship-date order, takes each supplier's lead time
+**It does not use SCO's Scenario Analysis or Workflow, by choice.** A purchase order is checked against the state of
+the shelf, the store orders and the trucks at the moment it is written, not against a plan saved earlier. So the wait,
+reorder or rush comparison runs inside the app on SCO's live tables: for each short SKU it fills the open store orders in ship-date order, takes each supplier's lead time
 from its own delivered shipments in SCO (the median, and the fastest quarter for a rush), and finds the slip at which
 each option starts to beat waiting. It does this on every page load, and the server repeats the stock check right before
-it writes a purchase order, which is where the two HTTP 409 refusals come from. The trade-off: the options are not saved
+it writes a purchase order, which is where the two HTTP 409 refusals come from; a saved scenario is a snapshot that a truck or a store order can
+overtake. The trade-off: the options are not saved
 as SCO scenarios, so a planner can't reopen them in SCO's own screens, and decisions go in as SCO records (a draft
 purchase order, a closed issue) rather than as Workflow tasks.
 
@@ -1009,7 +1013,7 @@ Bonus claims for the contest, in the organisers' template (Bonus Title | Proof |
 | Docker container usage (2) | `Dockerfile` and `docker-compose.yml` on the SCO Community image 2026.1-1.7.3; launch and warehouse-task commands in [Run it](#run-it) | + |
 | IPM package deployment (2) | `module.xml`; install command and how to check it in [IPM](#ipm-into-an-existing-sco-instance) | + |
 | Implement an InterSystems Community Idea (4) | [DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772), production error stats: see [section 5](#5-community-idea-production-error-stats-dpi-i-772) | + |
-| Find a bug in SCO (up to 3) | <!--BUGS-->Three new reproducible bugs filed: [#107](https://github.com/intersystems-community/sco-bug-reports/issues/107) (order line uids rewritten on POST, then deleted by PUT), [#108](https://github.com/intersystems-community/sco-bug-reports/issues/108) (closeissue saves a non-string comment as an object reference) and [#119](https://github.com/intersystems-community/sco-bug-reports/issues/119) (KPI definitions accept a dimension that is not in the cube, then answer 500 or a wrong 0). #107 and #108 were filed on Dec 19; #119 on Dec 21, after the code freeze (a report on SCO itself, found while building; our code did not change). See [Bugs we hit in SCO](#bugs-we-hit-in-sco)<!--/BUGS--> | <!--BUGS_ADDED-->+<!--/BUGS_ADDED--> |
+| Find a bug in SCO (up to 3) | <!--BUGS-->Two new reproducible bugs filed on Dec 19: [#107](https://github.com/intersystems-community/sco-bug-reports/issues/107) (order line uids rewritten on POST, then deleted by PUT) and [#108](https://github.com/intersystems-community/sco-bug-reports/issues/108) (closeissue saves a non-string comment as an object reference). See [Bugs we hit in SCO](#bugs-we-hit-in-sco)<!--/BUGS--> | <!--BUGS_ADDED-->+<!--/BUGS_ADDED--> |
 | Video, 5 min or less (3) | <!--VIDEO-->[Sam's Monday morning, 4:38](https://youtu.be/6pKJ4oFXNQc)<!--/VIDEO--> | <!--VIDEO_ADDED-->+<!--/VIDEO_ADDED--> |
 | First article on Developer Community (2) | <!--ARTICLE-->[Five things I learned building on Supply Chain Orchestrator's KPI and Issue APIs](https://community.intersystems.com/post/five-things-i-learned-building-supply-chain-orchestrators-kpi-and-issue-apis)<!--/ARTICLE--> | <!--ARTICLE_ADDED-->+<!--/ARTICLE_ADDED--> |
 | Online demo (2) | <!--DEMO-->https://warehouse-monday.swiftbotlab.workers.dev (no sign-in, and the data is in the page itself, so it shows without JavaScript too; the API calls run as a limited demo user; write-backs are real SCO writes; data resets every 6 hours; how it is hosted: [Online demo](#online-demo))<!--/DEMO--> | <!--DEMO_ADDED-->+<!--/DEMO_ADDED--> |
@@ -1019,7 +1023,7 @@ Bonus claims for the contest, in the organisers' template (Bonus Title | Proof |
 
 ## Bugs we hit in SCO
 
-**New, filed by us (#107 and #108 on 2026-12-19; #119 on 2026-12-21, after the code freeze, about SCO itself):** each has curl steps, observed and expected results, a working control next to it,
+**New, filed by us (#107 and #108 on 2026-12-19, claimed in the bonus table; #119 on 2026-12-21, after the code freeze, about SCO itself, listed here but not claimed):** each has curl steps, observed and expected results, a working control next to it,
 and the closest existing issues with why it differs.
 - [#107](https://github.com/intersystems-community/sco-bug-reports/issues/107) Data API: `POST /purchaseorders` (also
   `/salesorders`, `/supplyshipments`) replaces each line's `uid` with `<order uid>-<lineNumber>`; a PUT of the same body
