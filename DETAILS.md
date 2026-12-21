@@ -279,6 +279,8 @@ Each objection, answered with a file, a number or a test you can run:
 | "Is anything invented?" | No. Money comes only from dataset price fields (`PurchaseOrderLine.value/quantity`, `SalesOrderLine.value/quantity`, `SalesOrder.orderValue`); demand from `DemandPlan` and `BOM`. `tests/readme_numbers.py` re-derives every number in this document from the running app and fails on a planted wrong one. | `tests/readme_numbers.py` · section 7 |
 | "Does it only reorder to a threshold? What about the trucks already on the way?" | No. Before it drafts a purchase order it projects the shelf to the day the order would arrive: stock + trucks due by then that are not past their ETA - what the open store orders still need. For Candy Canes that is 70 + 1,368 - 676 = 762 against a minimum of 700, so no PO; only Dark Chocolate Santas stays short and gets one. For each short SKU the outlook also compares waiting, reordering elsewhere and a rush, with the date, the money, the orders each keeps on time and the slip at which each starts to beat waiting. | [Section 6](#6-write-back-sams-decisions-go-into-sco) · [Options](#options-wait-reorder-or-rush) · tests `CrunchCo.Tests.WriteBack:TestRecheckCovered`, `CrunchCo.Tests.Outlook:TestOptions` |
 | "The demo contradicts itself: four items below minimum but one purchase order; Santas 'draft PO' in one panel and 'wait' in another; the first shortage on `Dec 9` in one place and `Sat Dec 12` in another." | Each pair answers a different question, and both numbers in each pair come from the same SCO data: below the minimum vs still short after the trucks due in time; will the open orders ship vs will the shelf stay at its minimum; the demand plan vs the orders already booked. The arithmetic for all three is in one place. | [Three pairs of numbers](#three-pairs-of-numbers-that-look-like-they-disagree) · `src/CrunchCo/API/Actions.cls` (re-check) · `src/CrunchCo/API/Outlook.cls` · `src/CrunchCo/API/Cost.cls` · tests `CrunchCo.Tests.WriteBack`, `CrunchCo.Tests.Outlook`, `CrunchCo.Tests.Cost` |
+| "Why does the expiring stock rank below the overdue store orders?" | The list is ordered by a fixed score per kind of entry, not by money. Part of that is deliberate and part is a gap in the judged code; both are written down, with the numbers. | [What it does not do](#what-it-does-not-do) · `src/CrunchCo/API/Monday.cls` (`Actions`) |
+| "Why not SCO's own Scenario Analysis and Workflow?" | The options run on SCO's live tables inside the app, and the server re-checks before it writes, which is what lets it refuse a covered or stale purchase order. The trade-off is that the options are not saved as SCO scenarios. | [What it does not do](#what-it-does-not-do) · `src/CrunchCo/API/Outlook.cls` · `src/CrunchCo/API/Actions.cls` |
 | "Is the live demo the judged code?" | Yes. A clean build of commit `2afdec0` gives the same image id as the one the demo runs; the later commits touch only the README, `docs/` and `tests/`, which the Docker build ignores. | [The demo runs the judged code](#judged-code-and-the-demo) · `.dockerignore` · `demo/run_demo.sh` |
 | "What does it show that a dashboard of thresholds can't?" | Purchase orders refused by the server when the trucks cover them or the numbers moved (both HTTP 409, nothing written), the one order still needed written into SCO and read back, wait vs reorder vs rush with the slip at which each wins, and the cost of waiting on every entry. Every number in this document is re-derived from the running app by a test that fails on a planted wrong one. | [Why this beats a threshold dashboard](#why-this-beats-a-threshold-dashboard) (two curl calls against the live demo) · `scripts/poc.sh` · `tests/readme_numbers.py` |
 | "Can a juror check the demo without signing in, or without JavaScript?" | Yes. The demo page is put together on the server with every number already in it (KPI tiles, "Do this first", the shortage outlook, stock, orders), so curl or a reader view shows the data; with JavaScript the same page redraws from the live API and the write-back buttons work. Nobody signs in. | [Online demo](#online-demo) · `demo/snapshot.py` · `demo/tests/gate_test.py` (with a control: the plain app page must fail the same checks) |
@@ -977,6 +979,25 @@ scripts/measure_install.sh --empty-store DIR
   road fails it, and so does the unpatched dialect (ranking out of order). `bi/check_order.py` (run inside the BI
   container) checks both dialect fixes. Recorded run: `tests/e2e/bi-recorded-run.txt`.
 
+## What it does not do
+
+**It does not rank by money.** *Do this first* orders its entries by a fixed score for each kind of entry
+(`CrunchCo.API.Monday`, `Actions`): overdue store orders, the damp-air alert, stock below minimum, supplier calls,
+expired stock, then stock that expires before Jan 1. So "61,189 units ($317,034) expire before Jan 1 and can't ship"
+sits 8th, below "Ship 93 overdue store orders ($8,673)", although it is the bigger number. Part of that is deliberate:
+the $317,034 is the purchase cost of stock that can no longer reach a store basket whatever Sam does this morning, while
+the entries above it change what happens today. But that entry also loses money every day it waits: wait a week and
+20,531 units ($91,646) expire before anyone can sell or donate them. A ranking by the cost of waiting would put it
+higher. That is a gap in the judged code; the "If it waits" figures under every entry are there so Sam can see it.
+
+**It does not use SCO's Scenario Analysis or Workflow.** The wait, reorder or rush comparison runs inside the app on
+SCO's live tables: for each short SKU it fills the open store orders in ship-date order, takes each supplier's lead time
+from its own delivered shipments in SCO (the median, and the fastest quarter for a rush), and finds the slip at which
+each option starts to beat waiting. It does this on every page load, and the server repeats the stock check right before
+it writes a purchase order, which is where the two HTTP 409 refusals come from. The trade-off: the options are not saved
+as SCO scenarios, so a planner can't reopen them in SCO's own screens, and decisions go in as SCO records (a draft
+purchase order, a closed issue) rather than as Workflow tasks.
+
 ## Bonus table
 
 Bonus claims for the contest, in the organisers' template (Bonus Title | Proof | Added).
@@ -988,7 +1009,7 @@ Bonus claims for the contest, in the organisers' template (Bonus Title | Proof |
 | Docker container usage (2) | `Dockerfile` and `docker-compose.yml` on the SCO Community image 2026.1-1.7.3; launch and warehouse-task commands in [Run it](#run-it) | + |
 | IPM package deployment (2) | `module.xml`; install command and how to check it in [IPM](#ipm-into-an-existing-sco-instance) | + |
 | Implement an InterSystems Community Idea (4) | [DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772), production error stats: see [section 5](#5-community-idea-production-error-stats-dpi-i-772) | + |
-| Find a bug in SCO (up to 3) | <!--BUGS-->Three new reproducible bugs filed: [#107](https://github.com/intersystems-community/sco-bug-reports/issues/107) (order line uids rewritten on POST, then deleted by PUT), [#108](https://github.com/intersystems-community/sco-bug-reports/issues/108) (closeissue saves a non-string comment as an object reference) and [#119](https://github.com/intersystems-community/sco-bug-reports/issues/119) (KPI definitions accept a dimension that is not in the cube, then answer 500 or a wrong 0). See [Bugs we hit in SCO](#bugs-we-hit-in-sco)<!--/BUGS--> | <!--BUGS_ADDED-->+<!--/BUGS_ADDED--> |
+| Find a bug in SCO (up to 3) | <!--BUGS-->Three new reproducible bugs filed: [#107](https://github.com/intersystems-community/sco-bug-reports/issues/107) (order line uids rewritten on POST, then deleted by PUT), [#108](https://github.com/intersystems-community/sco-bug-reports/issues/108) (closeissue saves a non-string comment as an object reference) and [#119](https://github.com/intersystems-community/sco-bug-reports/issues/119) (KPI definitions accept a dimension that is not in the cube, then answer 500 or a wrong 0). #107 and #108 were filed on Dec 19; #119 on Dec 21, after the code freeze (a report on SCO itself, found while building; our code did not change). See [Bugs we hit in SCO](#bugs-we-hit-in-sco)<!--/BUGS--> | <!--BUGS_ADDED-->+<!--/BUGS_ADDED--> |
 | Video, 5 min or less (3) | <!--VIDEO-->[Sam's Monday morning, 4:38](https://youtu.be/6pKJ4oFXNQc)<!--/VIDEO--> | <!--VIDEO_ADDED-->+<!--/VIDEO_ADDED--> |
 | First article on Developer Community (2) | <!--ARTICLE-->[Five things I learned building on Supply Chain Orchestrator's KPI and Issue APIs](https://community.intersystems.com/post/five-things-i-learned-building-supply-chain-orchestrators-kpi-and-issue-apis)<!--/ARTICLE--> | <!--ARTICLE_ADDED-->+<!--/ARTICLE_ADDED--> |
 | Online demo (2) | <!--DEMO-->https://warehouse-monday.swiftbotlab.workers.dev (no sign-in, and the data is in the page itself, so it shows without JavaScript too; the API calls run as a limited demo user; write-backs are real SCO writes; data resets every 6 hours; how it is hosted: [Online demo](#online-demo))<!--/DEMO--> | <!--DEMO_ADDED-->+<!--/DEMO_ADDED--> |
@@ -998,7 +1019,7 @@ Bonus claims for the contest, in the organisers' template (Bonus Title | Proof |
 
 ## Bugs we hit in SCO
 
-**New, filed by us (2026-12-19):** each has curl steps, observed and expected results, a working control next to it,
+**New, filed by us (#107 and #108 on 2026-12-19; #119 on 2026-12-21, after the code freeze, about SCO itself):** each has curl steps, observed and expected results, a working control next to it,
 and the closest existing issues with why it differs.
 - [#107](https://github.com/intersystems-community/sco-bug-reports/issues/107) Data API: `POST /purchaseorders` (also
   `/salesorders`, `/supplyshipments`) replaces each line's `uid` with `<order uid>-<lineNumber>`; a PUT of the same body
@@ -1006,12 +1027,18 @@ and the closest existing issues with why it differs.
 - [#108](https://github.com/intersystems-community/sco-bug-reports/issues/108) Issues API: `closeissue` with a non-string
   `comment` answers "Successfully closed issue" and stores an object reference such as `6354@%Library.DynamicObject` as
   the resolution note.
+- [#119](https://github.com/intersystems-community/sco-bug-reports/issues/119) KPI definitions API: a `kpiDimensions`
+  entry whose `cubeDimension` is not in the cube is saved with 200; `expandDimension` on it then answers 500 (percentage
+  KPI) or one empty row of 0 (raw), and `kpiFilter` on it answers 500.
 
-Neither repeats an earlier report. For #107 the closest are #50 (POST drops fields it does not know), #51 (a supply
+None repeats an earlier report. For #107 the closest are #50 (POST drops fields it does not know), #51 (a supply
 shipment PUT requires `lineItems`) and #53 (a PUT to a uid in another letter case rewrites the order's uid); #107 is about
 a documented field, each line's `uid`, being replaced on POST while the order uid is kept. For #108 the closest are #45
 (a comment over 512 characters leaves the issue open) and #63 (length checks on create); #108 is about the comment's
-type, and the issue is closed with a corrupt note.
+type, and the issue is closed with a corrupt note. For #119 the closest are #66 (a KPI whose cube does not exist), #28
+(an undeclared dimension name is ignored) and #35 (a `kpiMeasure` in MDX form); #119 is a declared dimension that points
+at a cube level that does not exist. Its note on a misspelt member in `kpiConditions` giving 0 overlaps the case already
+reported, listed below as not claimed.
 
 **Hit while building, already reported by others (not claimed):**
 
