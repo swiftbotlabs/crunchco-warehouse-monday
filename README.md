@@ -10,7 +10,7 @@ back into SCO.
 1. **Ship 93 overdue store orders ($8,673).** They missed the ship date we committed to; the lot API says which lot to pack for each.
 2. **Damp air at the docks Sat Dec 12 10:00 to Sun Dec 13 10:00 (est. 77% RH).** Keep the dock doors shut and move cookies and candy canes away from them; the alert is an SCO Issue that Sam closes with one click and a note.
 3. **No purchase order for Candy Canes (12 ct).** It is below its minimum, but the trucks due by Dec 21 cover the open orders: 70 + 1,368 - 676 = 762 against a minimum of 700. An order placed anyway gets HTTP 409 COVERED_BY_INBOUND and nothing is written.
-4. **Draft one purchase order: 360 x Dark Chocolate Santas** from Cocoa Ridge Chocolatiers, written into SCO and read back through SCO's own API.
+4. **Draft one purchase order: 360 x Dark Chocolate Santas** from Cocoa Ridge Chocolatiers, written into SCO and read back through SCO's own API. The open Santas orders still ship on time if the late trucks come (the outlook says wait); the draft keeps the shelf at its minimum if they don't ([why both](#three-pairs-of-numbers-that-look-like-they-disagree)).
 5. **Chase Harvest Hollow Nut Co. instead of paying for a rush.** 362 open store orders can't ship from the shelf until trucks arrive; for Candy Canes (12 ct), waiting keeps as many orders on time as reordering or rushing unless the late trucks slip 4 more days.
 6. **Call Golden Oven Bakery and Prairie Crunch Snacks:** they miss both their own promises and the dates we asked for (56.5% / 63.7% and 57.3% / 59.6%).
 
@@ -30,16 +30,90 @@ open http://localhost:52773/crunchco/index.html      # sign in: superuser / SYS 
 **Already running SCO?** Install it from the community package registry (IPM, version 1.0.3) in the SC namespace:
 `zpm "install crunchco-warehouse-monday"` ([full steps for a fresh SCO](#ipm-into-an-existing-sco-instance)).
 
-**Before it writes a purchase order, it checks the trucks.** Three of the four items below their minimum need nothing,
-because the trucks due in time cover the open orders; only Dark Chocolate Santas gets a draft PO:
+## Why this beats a threshold dashboard
+
+A threshold dashboard sees four items below their minimum and says reorder all four. Warehouse Monday first counts the
+trucks due in time and the stock already owed to open store orders, and the server enforces that check, so a purchase
+order for stock that is already on its way can't be written:
+
+- **It refuses a purchase order the trucks already cover.** Three of the four items below their minimum need nothing. A
+  PO for Candy Canes anyway gets `409 COVERED_BY_INBOUND` and nothing is written.
+- **It refuses a stale one.** If stock or trucks changed since Sam looked, a confirmed quantity that no longer matches
+  gets `409 STALE_PROPOSAL` with the fresh quantity, and nothing is written.
+- **It writes the one order that is still needed into SCO** (Dark Chocolate Santas) through SCO's own purchase order
+  API, and reads it back from SCO.
+- **For each short SKU it weighs waiting against buying:** wait, reorder from another supplier, or ask the late supplier
+  to rush, each with its date, its cost, the orders it keeps on time, and how late the trucks must get before it beats
+  waiting ([section 9](#options-wait-reorder-or-rush)).
+- **Every entry says what waiting costs**, in units, dollars from the dataset's own price fields and a deadline, with the
+  arithmetic one click away.
 
 ![The re-check before a draft PO](docs/screenshots/stock-recheck.png)
 
-**For each short SKU it weighs waiting against buying.** Candy Canes: wait, reorder from another supplier, or ask the
-late supplier to rush, each with its date, its cost, the orders it keeps on time, and how late the trucks must get before
-it beats waiting ([section 9](#options-wait-reorder-or-rush)):
+**Check it yourself: one call each, no install, no sign-in.** Both go to the live demo and write nothing (on the shared
+demo, once a visitor has drafted the Santas order, the second call answers `alreadyDrafted` instead of HTTP 409):
+
+```bash
+curl -s -X POST -H 'Content-Type: application/json' -d '{"item":"PART001"}' https://warehouse-monday.swiftbotlab.workers.dev/crunchco/api/actions/draft-po
+# HTTP 409 {"error":{"code":"COVERED_BY_INBOUND","message":"Re-checked live: 70 on the shelf + 1,368 on trucks due by Dec 21
+#   - 676 owed to open orders = 762 by Dec 21 (1,842 if the 1,080 on trucks past their ETA come too), not below the minimum
+#   of 700: no PO needed unless those trucks slip. Nothing was written.", ...}}
+curl -s -X POST -H 'Content-Type: application/json' -d '{"item":"PART008","expectQuantity":350}' https://warehouse-monday.swiftbotlab.workers.dev/crunchco/api/actions/draft-po
+# HTTP 409 {"error":{"code":"STALE_PROPOSAL","message":"Stock or trucks changed since you looked: the order is now 360,
+#   not 350. Nothing was written; confirm the new quantity.", ...}}
+```
+
+On your own copy, `./scripts/poc.sh` runs the whole loop (decide, both refusals, write the purchase order into SCO, read
+it back, close the humidity issue) and exits non-zero if any step fails ([expected output](#one-command-poc)). The unit
+tests behind it: `CrunchCo.Tests.WriteBack:TestRecheckCovered` and `CrunchCo.Tests.Outlook:TestOptions`.
 
 ![Options for Candy Canes: wait, reorder or rush](docs/screenshots/outlook-options.png)
+
+## Three pairs of numbers that look like they disagree
+
+The screen answers different questions in different panels. Where two answers seem to clash, this is what each one asks.
+
+**`4 items below minimum stock`, but one purchase order.** "Below minimum" is the static reorder line (the shelf against
+the item's minimum). Before it writes, the re-check adds the trucks due by the day a new order would arrive and takes off
+what open store orders still need:
+
+| Item | Shelf | + trucks due by Dec 21 | - open orders | = projected | Minimum | Result |
+|---|---|---|---|---|---|---|
+| Candy Canes (12 ct) | 70 | 1,368 | 676 | 762 | 700 | covered: no PO |
+| Gingerbread Cookies (10 ct) | 303 | 1,261 | 652 | 912 | 580 | covered: no PO |
+| Gingerbread House Kit | 480 | 1,892 | 254 | 2,118 | 950 | covered: no PO |
+| Dark Chocolate Santas | 380 | 770 | 888 | 262 | 620 | short by 358: **Draft PO 360** |
+
+So three are covered and only Dark Chocolate Santas gets a draft. The same entry says *check receiving first* because all
+four items have trucks already past their ETA: if those trucks came in but were not booked as received, the shelf is low
+on paper only, and that is cheaper to find out than any purchase order.
+
+**Dark Chocolate Santas: "Draft PO" in Do this first, "Wait" in the shortage outlook.** Two questions, two answers. The
+outlook asks *will the open Santas orders ship on time?* It counts the trucks already past their ETA as coming (tomorrow,
+or some days late), and with them every waiting Santas order ships on time in every option, so buying more changes
+nothing for those orders: wait. The re-check asks *will the shelf still be at its minimum after those orders?* It leaves
+out the trucks already past their ETA, and without them the shelf ends up short (the last row above), so it proposes one
+draft purchase order to refill to the minimum. A draft in SCO is not a sent order: Sam sends it if the late Santas trucks
+don't turn up at receiving, and drops it if they do.
+
+**First shortage: `Sat Dec 12` in Do this first, `Dec 9` in the outlook.** Two different demands. Do this first uses
+SCO's demand plan (the baskets the stores are forecast to need each day, through the BOM) against stock on hand: up to
+**144 baskets a day ($8,229 a day)** can't be built from Sat Dec 12 if the overdue trucks don't arrive. The outlook uses
+the store orders already booked, filling them from the shelf in committed-ship-date order, and gives the ship date of the
+first order the shelf can't fill:
+
+| | Candy Canes (`PART001`) | Gingerbread Cookies (`PART004`) | Dark Chocolate Santas (`PART008`) |
+|---|---|---|---|
+| First shelf runs short | Dec 9 | Dec 23 | Dec 22 |
+
+For Candy Canes the booked orders already reach past the shelf, so that date is in the past on the data's Friday:
+15 of its 280 waiting orders are already past their committed ship date: late in every option. For the other two, the
+booked orders use up the shelf later than the forecast does. The forecast date says when new baskets stop; the outlook
+date says which customers to call.
+
+<a name="judged-code-and-the-demo"></a>**The demo runs the judged code.** A clean `podman build` of commit `2afdec0` (the
+last commit before the code freeze) gives image `0b1088088db7`, the image the live demo runs: the commits after `8a28f7c`
+change only `README.md`, `docs/` and `tests/`, which `.dockerignore` keeps out of the image.
 
 | # | Task | What we built | Where |
 |---|------|---------------|-------|
@@ -104,7 +178,7 @@ The gap is in the data: in 958 of the 1,667 deliveries the supplier committed to
 for, and 522 of those missed the supplier's own date while still arriving in time for us. "Do this first" ranks supplier calls by the promise
 measure, because Sam plans receiving on what suppliers commit to; a supplier that misses both gets its own call
 (Golden Oven Bakery 56.5% / 63.7%, Prairie Crunch Snacks 57.3% / 59.6%), the others get one grouped "give us dates you
-can keep". Evidence: `curl -u superuser:SYS 'http://localhost:52773/api/SC/scbi/v1/kpi/values/SupplierOnTimeDelivery?expandDimension=supplier'`
+can keep". Evidence: SCO's own KPI API, `GET /api/SC/scbi/v1/kpi/values/SupplierOnTimeDelivery?expandDimension=supplier` (the command is under [How each part works](#1-supplier-on-time-delivery-cube--two-kpis))
 (each value carries `rawValue` and `baseValue`); the unit tests pin 994 and 1,381 of 1,667 through SCO's KPI API, by
 supplier, carrier and week, and again in plain SQL ([details](#1-supplier-on-time-delivery-cube--two-kpis)).
 
@@ -198,7 +272,10 @@ Each objection, answered with a file, a number or a test you can run:
 | "Is there anything beyond the four tasks?" | A new endpoint, KPI panel and projection: for every open store order it walks demand (order → BOM → part) against stock on hand plus each inbound shipment's ETA, and names the orders, SKUs and stores that go short and the truck each waits on. It even separates "below the reorder minimum" (static) from "short against real open orders" — Gingerbread House Kit is the first but not the second. | [Section 9](#9-shortage-outlook-open-orders-waiting-on-a-truck) · `src/CrunchCo/API/Outlook.cls` · test `CrunchCo.Tests.Outlook:TestShortSkus` |
 | "Is anything invented?" | No. Money comes only from dataset price fields (`PurchaseOrderLine.value/quantity`, `SalesOrderLine.value/quantity`, `SalesOrder.orderValue`); demand from `DemandPlan` and `BOM`. `tests/readme_numbers.py` re-derives every number in this README from the running app and fails on a planted wrong one. | `tests/readme_numbers.py` · section 7 |
 | "Does it only reorder to a threshold? What about the trucks already on the way?" | No. Before it drafts a purchase order it projects the shelf to the day the order would arrive: stock + trucks due by then that are not past their ETA - what the open store orders still need. For Candy Canes that is 70 + 1,368 - 676 = 762 against a minimum of 700, so no PO; only Dark Chocolate Santas stays short and gets one. For each short SKU the outlook also compares waiting, reordering elsewhere and a rush, with the date, the money, the orders each keeps on time and the slip at which each starts to beat waiting. | [Section 6](#6-write-back-sams-decisions-go-into-sco) · [Options](#options-wait-reorder-or-rush) · tests `CrunchCo.Tests.WriteBack:TestRecheckCovered`, `CrunchCo.Tests.Outlook:TestOptions` |
-| "Can a juror check the demo without signing in, or without JavaScript?" | Yes. The demo page is put together on the server with every number already in it (KPI tiles, "Do this first", the shortage outlook, stock, orders), so `curl` or a reader view shows the data; with JavaScript the same page redraws from the live API and the write-back buttons work. Nobody signs in. | [Online demo](#online-demo) · `demo/snapshot.py` · `demo/tests/gate_test.py` (with a control: the plain app page must fail the same checks) |
+| "The demo contradicts itself: four items below minimum but one purchase order; Santas 'draft PO' in one panel and 'wait' in another; the first shortage on `Dec 9` in one place and `Sat Dec 12` in another." | Each pair answers a different question, and both numbers in each pair come from the same SCO data: below the minimum vs still short after the trucks due in time; will the open orders ship vs will the shelf stay at its minimum; the demand plan vs the orders already booked. The arithmetic for all three is in one place. | [Three pairs of numbers](#three-pairs-of-numbers-that-look-like-they-disagree) · `src/CrunchCo/API/Actions.cls` (re-check) · `src/CrunchCo/API/Outlook.cls` · `src/CrunchCo/API/Cost.cls` · tests `CrunchCo.Tests.WriteBack`, `CrunchCo.Tests.Outlook`, `CrunchCo.Tests.Cost` |
+| "Is the live demo the judged code?" | Yes. A clean build of commit `2afdec0` gives the same image id as the one the demo runs; the later commits touch only the README, `docs/` and `tests/`, which the Docker build ignores. | [The demo runs the judged code](#judged-code-and-the-demo) · `.dockerignore` · `demo/run_demo.sh` |
+| "What does it show that a dashboard of thresholds can't?" | Purchase orders refused by the server when the trucks cover them or the numbers moved (both HTTP 409, nothing written), the one order still needed written into SCO and read back, wait vs reorder vs rush with the slip at which each wins, and the cost of waiting on every entry. Every number in this README is re-derived from the running app by a test that fails on a planted wrong one. | [Why this beats a threshold dashboard](#why-this-beats-a-threshold-dashboard) (two curl calls against the live demo) · `scripts/poc.sh` · `tests/readme_numbers.py` |
+| "Can a juror check the demo without signing in, or without JavaScript?" | Yes. The demo page is put together on the server with every number already in it (KPI tiles, "Do this first", the shortage outlook, stock, orders), so curl or a reader view shows the data; with JavaScript the same page redraws from the live API and the write-back buttons work. Nobody signs in. | [Online demo](#online-demo) · `demo/snapshot.py` · `demo/tests/gate_test.py` (with a control: the plain app page must fail the same checks) |
 | "Can the BI report be checked without Tableau or JavaScript?" | Yes. Tableau Public serves a static image of the published dashboard, the workbook itself is in the repository, and both are linked from the bonus table. | [Tableau](#tableau-sams-supplier-calls) · `bi/tableau/` |
 
 **Bonuses:** every row of the [bonus table](#bonus-table) is claimed, each with a link you can open. We claim BI on
@@ -260,8 +337,8 @@ sets how urgent the call is:
 - The IRIS BI dashboard has both percentages by supplier and by delivery week.
 
 ```bash
-curl -u superuser:SYS 'http://localhost:52773/api/SC/scbi/v1/kpi/values/SupplierOnTimeDelivery?expandDimension=supplier'
-curl -u superuser:SYS 'http://localhost:52773/api/SC/scbi/v1/kpi/values/SupplierNeedDateMet?expandDimension=week'
+curl -u superuser:SYS -G http://localhost:52773/api/SC/scbi/v1/kpi/values/SupplierOnTimeDelivery -d expandDimension=supplier
+curl -u superuser:SYS -G http://localhost:52773/api/SC/scbi/v1/kpi/values/SupplierNeedDateMet -d expandDimension=week
 ```
 
 Until 19 December `SupplierOnTimeDelivery` measured against the requested date (82.8%); that measure is now
@@ -685,7 +762,7 @@ The live demo, **https://warehouse-monday.swiftbotlab.workers.dev**, runs this r
 open without a sign-in. **The page arrives with the data already in it:** the gate fills the dashboard's KPI tiles,
 "Do this first" (with what waiting costs), the late-truck reconciliation, the supplier table, humidity, stock, late
 orders, revenue, integration health, a next-expiring-lot answer and the shortage outlook on the server, from the same
-API the browser uses (`demo/snapshot.py`). So a link preview, a reader view or `curl` sees the numbers, not a sign-in
+API the browser uses (`demo/snapshot.py`). So a link preview, a reader view or curl sees the numbers, not a sign-in
 form or a "Loading" line. With JavaScript, the page then redraws from the live API (charts become SVG) and the
 write-back buttons work; without it, they show, disabled, what they would write. Try it:
 
@@ -749,7 +826,7 @@ zpm "load /path/to/warehouse-monday -v"
 It compiles the `CrunchCo` package, copies `data/`, `kpi/` and `web/` to `<mgr>/crunchco/`, and runs the installer.
 **Check it worked:** the command ends with `[SC|crunchco-warehouse-monday] Activate SUCCESS` and no `ERROR!` line after
 it, `zpm "list"` shows `crunchco-warehouse-monday` with the version in `module.xml` (1.0.3), and
-`curl -u <user>:<password> http://<host>:<port>/crunchco/api/health` answers 200. (On a fresh Community image the
+a GET of `/crunchco/api/health` on `<host>:<port>` with that login answers 200. (On a fresh Community image the
 predefined passwords are expired; change them, or for a throwaway test instance run
 `do ##class(Security.Users).UnExpireUserPasswords("*")` in `%SYS`, as the Docker build does.) The recorded run from a
 fresh SCO container, registry and clone both: [`tests/ipm-install-run.txt`](tests/ipm-install-run.txt).
@@ -910,7 +987,7 @@ Bonus claims for the contest, in the organisers' template (Bonus Title | Proof |
 | First article on Developer Community (2) | <!--ARTICLE-->[Five things I learned building on Supply Chain Orchestrator's KPI and Issue APIs](https://community.intersystems.com/post/five-things-i-learned-building-supply-chain-orchestrators-kpi-and-issue-apis)<!--/ARTICLE--> | <!--ARTICLE_ADDED-->+<!--/ARTICLE_ADDED--> |
 | Online demo (2) | <!--DEMO-->https://warehouse-monday.swiftbotlab.workers.dev (no sign-in, and the data is in the page itself, so it shows without JavaScript too; the API calls run as a limited demo user; write-backs are real SCO writes; data resets every 6 hours; how it is hosted: [Online demo](#online-demo))<!--/DEMO--> | <!--DEMO_ADDED-->+<!--/DEMO_ADDED--> |
 | Complete the survey (1) | <!--SURVEY-->Completed on Dec 19, 2026 ([confirmation](docs/survey-submitted.png))<!--/SURVEY--> | <!--SURVEY_ADDED-->+<!--/SURVEY_ADDED--> |
-| Business Intelligence visualization (3) | <!--BI-->Tableau report on SCO's data in IRIS: [Sam's supplier calls on Tableau Public](https://public.tableau.com/app/profile/swift.bot.labs/viz/WarehouseMonday-Samssuppliercalls/Samssuppliercalls), built from the two IRIS views (`scripts/tableau-extract.sh`; live over ODBC/JDBC with Tableau Desktop); pick a supplier, review its late shipments against both dates, decide whom to call ([Tableau](#tableau-sams-supplier-calls)). No-JavaScript proof: Tableau Public's [static image](https://public.tableau.com/static/images/Wa/WarehouseMonday-Samssuppliercalls/Samssuppliercalls/1.png) and the published workbook in [`bi/tableau/`](bi/tableau/). Also, not claimed, an Apache Superset report on the same views ([section 8](#8-external-bi-tableau-and-apache-superset-on-scos-data))<!--/BI--> | <!--BI_ADDED-->+<!--/BI_ADDED--> |
+| Business Intelligence visualization (3) | <!--BI-->Tableau report on SCO's data in IRIS: [Sam's supplier calls on Tableau Public](https://public.tableau.com/app/profile/swift.bot.labs/viz/WarehouseMonday-Samssuppliercalls/Samssuppliercalls), built from the two IRIS views (`scripts/tableau-extract.sh`; live over ODBC/JDBC with Tableau Desktop); pick a supplier, review its late shipments against both dates, decide whom to call ([Tableau](#tableau-sams-supplier-calls)). No-JavaScript proof: Tableau Public's [static image](https://public.tableau.com/static/images/Wa/WarehouseMonday-Samssuppliercalls/Samssuppliercalls/1.png) and the published workbook in [`bi/tableau/`](bi/tableau/). Also, not claimed, an Apache Superset report on the same views ([section 8](#8-external-bi-tableau-and-apache-superset-on-scos-data))<br>![Tableau Public: Sam's supplier calls](docs/screenshots/bi-tableau.png)<!--/BI--> | <!--BI_ADDED-->+<!--/BI_ADDED--> |
 | Second article on Developer Community (1) | Spanish translation of the first article: [Cinco cosas que aprendí construyendo sobre las API de KPI e Issues de Supply Chain Orchestrator](https://es.community.intersystems.com/post/cinco-cosas-que-aprend%C3%AD-construyendo-sobre-las-api-de-kpi-e-issues-de-supply-chain) | + |
 
 ## Bugs we hit in SCO
