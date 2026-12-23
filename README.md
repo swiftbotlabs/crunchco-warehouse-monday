@@ -13,6 +13,8 @@ with Sam's note. It is built on InterSystems Supply Chain Orchestrator (SCO) and
 
 **Demo video:** <!--VIDEO_TLDR-->[Sam's Monday morning, 4:38](https://youtu.be/6pKJ4oFXNQc)<!--/VIDEO_TLDR--> · **On Open Exchange:** [Warehouse Monday](https://openexchange.intersystems.com/package/Warehouse-Monday-2)
 
+**Open Exchange moderator review, 23 Dec 2026:** documentation "Excellent", possibility to start "Seamless", functionality "Fully Functional: All described features work as intended". The [listing](https://openexchange.intersystems.com/package/Warehouse-Monday-2) shows the result, "Works"; the full report is in its Reports tab, which only the author and Open Exchange staff can open.
+
 **The top of Sam's screen this morning** (the first entries of *Do this first*, word for word):
 
 1. **Ship 93 overdue store orders ($8,673).** They missed the ship date we committed to; the lot API says which lot to pack for each.
