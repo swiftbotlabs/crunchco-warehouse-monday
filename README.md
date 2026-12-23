@@ -15,6 +15,44 @@ with Sam's note. It is built on InterSystems Supply Chain Orchestrator (SCO) and
 
 **Open Exchange moderator review, 23 Dec 2026:** documentation "Excellent", possibility to start "Seamless", functionality "Fully Functional: All described features work as intended". The [listing](https://openexchange.intersystems.com/package/Warehouse-Monday-2) shows the result, "Works"; the full report is in its Reports tab, which only the author and Open Exchange staff can open.
 
+## The app in one minute
+
+Four steps on the live demo, no install and no sign-in. The first two write nothing.
+
+**1. It refuses a purchase order the trucks already cover.**
+
+```bash
+curl -s -X POST -H 'Content-Type: application/json' -d '{"item":"PART001"}' https://warehouse-monday.swiftbotlab.workers.dev/crunchco/api/actions/draft-po
+# HTTP 409 {"error":{"code":"COVERED_BY_INBOUND","message":"Re-checked live: 70 on the shelf + 1,368 on trucks due by Dec 21
+#   - 676 owed to open orders = 762 by Dec 21 (1,842 if the 1,080 on trucks past their ETA come too), not below the minimum
+#   of 700: no PO needed unless those trucks slip. Nothing was written.", ...}}
+```
+
+**2. It refuses a quantity that is out of date.**
+
+```bash
+curl -s -X POST -H 'Content-Type: application/json' -d '{"item":"PART008","expectQuantity":350}' https://warehouse-monday.swiftbotlab.workers.dev/crunchco/api/actions/draft-po
+# HTTP 409 {"error":{"code":"STALE_PROPOSAL","message":"Stock or trucks changed since you looked: the order is now 360,
+#   not 350. Nothing was written; confirm the new quantity.", ...}}
+```
+
+**3. It writes the one order that is needed, and reads it back.** Open the [demo](https://warehouse-monday.swiftbotlab.workers.dev),
+click the **Draft PO** button for Dark Chocolate Santas and confirm. The page answers with the order as SCO now
+holds it: `CC-DRAFT-PART008-20261211 (Draft)`.
+
+**4. It closes the SCO issue.** Click **Done: close the SCO issue** on the damp-air entry and confirm. Then read the log of
+all four steps:
+
+```bash
+curl -s https://warehouse-monday.swiftbotlab.workers.dev/crunchco/api/actions/log
+```
+
+Visitors share the demo until its next reset. If an earlier visitor has already drafted the order, the second call
+answers `alreadyDrafted` and the page shows the order as already in SCO. If they closed the issue, the damp-air entry is
+gone. The log lists both writes either way, and [this GIF](docs/screenshots/sco-writeback.gif) shows both records in SCO's own tables.
+
+## What Sam sees first
+
 **The top of Sam's screen this morning** (the first entries of *Do this first*, word for word):
 
 1. **Ship 93 overdue store orders ($8,673).** They missed the ship date we committed to; the lot API says which lot to pack for each.
@@ -50,18 +88,7 @@ gets `409 COVERED_BY_INBOUND`, a confirmed quantity that no longer matches the l
 nothing is written in either case. The one order still needed goes into SCO through SCO's own purchase order API and is
 read back.
 
-**Check it yourself: one call each, no install, no sign-in.** Both go to the live demo and write nothing (on the shared
-demo, once a visitor has drafted the Santas order, the second call answers `alreadyDrafted` instead of HTTP 409):
-
-```bash
-curl -s -X POST -H 'Content-Type: application/json' -d '{"item":"PART001"}' https://warehouse-monday.swiftbotlab.workers.dev/crunchco/api/actions/draft-po
-# HTTP 409 {"error":{"code":"COVERED_BY_INBOUND","message":"Re-checked live: 70 on the shelf + 1,368 on trucks due by Dec 21
-#   - 676 owed to open orders = 762 by Dec 21 (1,842 if the 1,080 on trucks past their ETA come too), not below the minimum
-#   of 700: no PO needed unless those trucks slip. Nothing was written.", ...}}
-curl -s -X POST -H 'Content-Type: application/json' -d '{"item":"PART008","expectQuantity":350}' https://warehouse-monday.swiftbotlab.workers.dev/crunchco/api/actions/draft-po
-# HTTP 409 {"error":{"code":"STALE_PROPOSAL","message":"Stock or trucks changed since you looked: the order is now 360,
-#   not 350. Nothing was written; confirm the new quantity.", ...}}
-```
+*The app in one minute*, above, shows both refusals on the live demo.
 
 On your own copy, `./scripts/poc.sh` runs the whole loop (decide, both refusals, write the purchase order into SCO, read
 it back, close the humidity issue) and exits non-zero if any step fails (expected output: *One-command PoC* in DETAILS.md).
@@ -96,6 +123,23 @@ the $317,034 is the purchase cost of stock that can no longer reach a store bask
 the entries above it change what happens today. But that entry also loses money every day it waits: wait a week and
 20,531 units ($91,646) expire before anyone can sell or donate them. A ranking by the cost of waiting would put it
 higher. That is a gap in the judged code; the "If it waits" figures under every entry are there so Sam can see it.
+
+Here is the same list sorted by those dollar figures. The order below was worked out for this README; the app does not do it.
+
+| By dollars | On screen | Entry | Dollars | What the figure is |
+|---|---|---|---|---|
+| 1 | 2 | Damp air at the docks | $231,271 | all cookie and candy stock at purchase cost, an upper bound |
+| 2 | 8 | Stock that expires before it can ship | $91,646 | lost if it waits a week |
+| 3 | 6 | Ask four suppliers for dates they can keep | $41,745 | goods on their late trucks |
+| 4 | 5 | Call Prairie Crunch Snacks | $15,563 | goods on its late trucks |
+| 5 | 4 | Call Golden Oven Bakery | $9,685 | goods on its late trucks |
+| 6 | 1 | Overdue store orders | $8,673 | value of the orders |
+| 7 | 3 | Items below minimum stock | $8,229 | basket sales lost per day, if the overdue trucks don't arrive |
+| 8 | 9 | Warn stores about late deliveries | $7,369 | value of the orders |
+| 9 | 7 | Pull expired stock | $24,601 | already lost, so waiting adds nothing |
+
+Sorting by dollars moves the expiring stock up to second place. But the figures are not all of the same kind: one is an
+upper bound and one is per day. The overdue orders also drop to sixth, although stores are already waiting for them.
 
 **It does not use SCO's Scenario Analysis or Workflow, by choice.** A purchase order is checked against the state of
 the shelf, the store orders and the trucks at the moment it is written, not against a plan saved earlier. So the wait,
