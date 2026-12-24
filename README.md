@@ -1,11 +1,12 @@
 # Warehouse Monday: CrunchCo on InterSystems Supply Chain Orchestrator
 
-**TL;DR.** One screen that tells Sam, the CrunchCo warehouse manager, what to do first on a Monday morning in December
-(today is **Friday 11 December 2026** in the contest data; the demo clock is 07:00 that morning), and what waiting costs.
-Before it writes a purchase order into SCO, the server counts the shelf, the open store orders and the trucks due in
-time, and refuses an order the trucks already cover or whose numbers moved since Sam looked (HTTP 409, nothing written);
-the one order still needed goes in through SCO's own purchase order API and is read back, and "Done" closes the SCO issue
-with Sam's note. It is built on InterSystems Supply Chain Orchestrator (SCO) and covers all four contest tasks.
+**TL;DR.** Four items at CrunchCo are below minimum stock, but only one of them needs a purchase order: the trucks due in
+time already cover the other three. Warehouse Monday is one screen on InterSystems Supply Chain Orchestrator (SCO) that
+tells Sam, the warehouse manager, what to do first on a Monday morning in December, and what waiting costs. Before it
+writes a purchase order into SCO, the server counts the shelf, the open store orders and the trucks again, and refuses an
+order that is not needed (HTTP 409, nothing written). The one order still needed, and the damp-air issue Sam closes, are
+written through SCO's own APIs. It covers all four contest tasks. The screen runs on the contest's own date
+(today is **Friday 11 December 2026** in the contest data; the demo clock is 07:00 that morning).
 
 ![Warehouse Monday, first screen](docs/screenshots/dashboard-first-screen.png)
 
@@ -14,6 +15,20 @@ with Sam's note. It is built on InterSystems Supply Chain Orchestrator (SCO) and
 **Demo video:** <!--VIDEO_TLDR-->[Sam's Monday morning, 4:38](https://youtu.be/6pKJ4oFXNQc)<!--/VIDEO_TLDR--> · **On Open Exchange:** [Warehouse Monday](https://openexchange.intersystems.com/package/Warehouse-Monday-2)
 
 **Open Exchange moderator review, 23 Dec 2026:** documentation "Excellent", possibility to start "Seamless", functionality "Fully Functional: All described features work as intended". The [listing](https://openexchange.intersystems.com/package/Warehouse-Monday-2) shows the result, "Works"; the full report is in its Reports tab, which only the author and Open Exchange staff can open.
+
+## What Sam sees first
+
+**The top of Sam's screen this morning** (the headlines of *Do this first* are word for word; the notes under them are
+shortened):
+
+1. **Ship 93 overdue store orders ($8,673).** They missed the ship date we committed to; the lot API says which lot to pack for each. Not all of them can go today. The Candy Canes line of the *Shortage outlook*, on the same screen: 15 orders are already past the ship date in every option: tell those stores.
+2. **Damp air at the docks Sat Dec 12 10:00 to Sun Dec 13 10:00 (est. 77% RH).** Keep the dock doors shut and move cookies and candy canes away from them; the alert is an SCO Issue that Sam closes with one click and a note.
+3. **4 items below minimum stock, worst: Candy Canes (12 ct).** After the server's re-check the entry reads "No PO needed" for three of them and offers one order: **Draft PO: 360 x Dark Chocolate Santas**. That order is for the shelf. For the store orders already booked, the outlook says wait, because the trucks on the road cover them.
+4. **Call Golden Oven Bakery: kept 56.5% of its delivery promises, and only 63.7% came by the date we needed.**
+5. **Call Prairie Crunch Snacks: kept 57.3% of its delivery promises, and only 59.6% came by the date we needed.**
+
+The list is ordered by a fixed score for each kind of entry, not by money. Under every entry, *If it waits* gives what
+waiting costs (units, dollars and a deadline); *What it does not do*, below, says where that ordering falls short.
 
 ## The app in one minute
 
@@ -51,24 +66,11 @@ Visitors share the demo until its next reset. If an earlier visitor has already 
 answers `alreadyDrafted` and the page shows the order as already in SCO. If they closed the issue, the damp-air entry is
 gone. The log lists both writes either way, and [this GIF](docs/screenshots/sco-writeback.gif) shows both records in SCO's own tables.
 
-## What Sam sees first
-
-**The top of Sam's screen this morning** (the first entries of *Do this first*, word for word):
-
-1. **Ship 93 overdue store orders ($8,673).** They missed the ship date we committed to; the lot API says which lot to pack for each.
-2. **Damp air at the docks Sat Dec 12 10:00 to Sun Dec 13 10:00 (est. 77% RH).** Keep the dock doors shut and move cookies and candy canes away from them; the alert is an SCO Issue that Sam closes with one click and a note.
-3. **4 items below minimum stock, worst: Candy Canes (12 ct).** After the server's re-check the entry reads "No PO needed" for three of them and offers one order: **Draft PO: 360 x Dark Chocolate Santas**.
-4. **Call Golden Oven Bakery: kept 56.5% of its delivery promises, and only 63.7% came by the date we needed.**
-5. **Call Prairie Crunch Snacks: kept 57.3% of its delivery promises, and only 59.6% came by the date we needed.**
-
-The list is ordered by a fixed score for each kind of entry, not by money. Under every entry, *If it waits* gives what
-waiting costs (units, dollars and a deadline); *What it does not do*, below, says where that ordering falls short.
-
 ## Install
 
 ```bash
 git clone https://github.com/swiftbotlabs/crunchco-warehouse-monday.git warehouse-monday && cd warehouse-monday
-docker compose up -d --build        # 4 min 31 s on a clean machine (measured, below): SCO + data + cubes + KPIs + issues
+docker compose up -d --build        # 4 min 31 s on a clean machine (measured 19 Dec): SCO + data + cubes + KPIs + issues
 open http://localhost:52773/crunchco/index.html      # sign in: superuser / SYS (local demo only)
 ./scripts/poc.sh                    # decide, re-check, refuse a covered PO, write one, read it back from SCO
 ```
@@ -76,23 +78,12 @@ open http://localhost:52773/crunchco/index.html      # sign in: superuser / SYS 
 **Already running SCO?** Install it from the community package registry (IPM, version 1.0.3) in the SC namespace:
 `zpm "install crunchco-warehouse-monday"` (full steps for a fresh SCO: *IPM* in DETAILS.md).
 
-**Everything else** (how each part works, the review questions, every reviewer objection with its evidence, the tests,
-the bugs) is in the full write-up, [DETAILS.md](DETAILS.md). Every number in this README is copied from there or from the
-app's own screen, and `tests/readme_numbers.py --readme DETAILS.md` re-derives the write-up's numbers from the running app.
-
-## It refuses the purchase orders a threshold dashboard would place
-
-A threshold dashboard sees four items below their minimum and reorders all four. Warehouse Monday counts the trucks due
-in time and the stock already owed to open store orders first, and the server enforces it: a PO the trucks already cover
-gets `409 COVERED_BY_INBOUND`, a confirmed quantity that no longer matches the live data gets `409 STALE_PROPOSAL`, and
-nothing is written in either case. The one order still needed goes into SCO through SCO's own purchase order API and is
-read back.
-
-*The app in one minute*, above, shows both refusals on the live demo.
-
 On your own copy, `./scripts/poc.sh` runs the whole loop (decide, both refusals, write the purchase order into SCO, read
 it back, close the humidity issue) and exits non-zero if any step fails (expected output: *One-command PoC* in DETAILS.md).
-Unit tests: `CrunchCo.Tests.WriteBack:TestRecheckCovered`, `CrunchCo.Tests.Outlook:TestOptions`.
+
+**Everything else** (how each part works, questions a reader might ask, with the evidence, the tests and
+the bugs) is in the full write-up, [DETAILS.md](DETAILS.md). Every number in this README is copied from there or from the
+app's own screen, and `tests/readme_numbers.py --readme DETAILS.md` re-derives the write-up's numbers from the running app.
 
 ## What it uses inside SCO
 
@@ -113,43 +104,15 @@ The Community image serves SCO through its APIs, without SCO's web screens, so t
 IRIS Management Portal: the draft purchase order and its line in `SC_Data.PurchaseOrder` and `SC_Data.PurchaseOrderLine`,
 and the damp-air issue in `SC_Data.Issue`, closed with Sam's note.
 
+What we had to rethink on the way (why one on-time number was not enough, why an issue KPI answered "OK" and created
+nothing, why a percentage KPI failed on a week with no deliveries) is in [the article](https://community.intersystems.com/post/five-things-i-learned-building-supply-chain-orchestrators-kpi-and-issue-apis).
+
 ## What it does not do
 
-**It does not rank by money.** *Do this first* orders its entries by a fixed score for each kind of entry
-(`CrunchCo.API.Monday`, `Actions`): overdue store orders, the damp-air alert, stock below minimum, supplier calls,
-expired stock, then stock that expires before Jan 1. So "61,189 units ($317,034) expire before Jan 1 and can't ship"
-sits 8th, below "Ship 93 overdue store orders ($8,673)", although it is the bigger number. Part of that is deliberate:
-the $317,034 is the purchase cost of stock that can no longer reach a store basket whatever Sam does this morning, while
-the entries above it change what happens today. But that entry also loses money every day it waits: wait a week and
-20,531 units ($91,646) expire before anyone can sell or donate them. A ranking by the cost of waiting would put it
-higher. That is a gap in the judged code; the "If it waits" figures under every entry are there so Sam can see it.
-
-Here is the same list sorted by those dollar figures. The order below was worked out for this README; the app does not do it.
-
-| By dollars | On screen | Entry | Dollars | What the figure is |
-|---|---|---|---|---|
-| 1 | 2 | Damp air at the docks | $231,271 | all cookie and candy stock at purchase cost, an upper bound |
-| 2 | 8 | Stock that expires before it can ship | $91,646 | lost if it waits a week |
-| 3 | 6 | Ask four suppliers for dates they can keep | $41,745 | goods on their late trucks |
-| 4 | 5 | Call Prairie Crunch Snacks | $15,563 | goods on its late trucks |
-| 5 | 4 | Call Golden Oven Bakery | $9,685 | goods on its late trucks |
-| 6 | 1 | Overdue store orders | $8,673 | value of the orders |
-| 7 | 3 | Items below minimum stock | $8,229 | basket sales lost per day, if the overdue trucks don't arrive |
-| 8 | 9 | Warn stores about late deliveries | $7,369 | value of the orders |
-| 9 | 7 | Pull expired stock | $24,601 | already lost, so waiting adds nothing |
-
-Sorting by dollars moves the expiring stock up to second place. But the figures are not all of the same kind: one is an
-upper bound and one is per day. The overdue orders also drop to sixth, although stores are already waiting for them.
-
-**It does not use SCO's Scenario Analysis or Workflow, by choice.** A purchase order is checked against the state of
-the shelf, the store orders and the trucks at the moment it is written, not against a plan saved earlier. So the wait,
-reorder or rush comparison runs inside the app on SCO's live tables: for each short SKU it fills the open store orders in ship-date order, takes each supplier's lead time
-from its own delivered shipments in SCO (the median, and the fastest quarter for a rush), and finds the slip at which
-each option starts to beat waiting. It does this on every page load, and the server repeats the stock check right before
-it writes a purchase order, which is where the two HTTP 409 refusals come from; a saved scenario is a snapshot that a truck or a store order can
-overtake. The trade-off: the options are not saved
-as SCO scenarios, so a planner can't reopen them in SCO's own screens, and decisions go in as SCO records (a draft
-purchase order, a closed issue) rather than as Workflow tasks.
+*Do this first* is ordered by a fixed score for each kind of entry, not by money; *If it waits* under each entry gives the
+units, the dollars and the deadline. Sam's options (wait, reorder, rush) are compared live on SCO's tables and are not
+saved as SCO scenarios or Workflow tasks. The reasons, and the same list sorted by dollars, are in DETAILS.md, *What it
+does not do*.
 
 ## The four contest tasks
 
@@ -193,7 +156,7 @@ Bonus claims for the contest, in the organisers' template (Bonus Title | Proof |
 | First article on Developer Community (2) | <!--ARTICLE-->[Five things I learned building on Supply Chain Orchestrator's KPI and Issue APIs](https://community.intersystems.com/post/five-things-i-learned-building-supply-chain-orchestrators-kpi-and-issue-apis)<!--/ARTICLE--> | <!--ARTICLE_ADDED-->+<!--/ARTICLE_ADDED--> |
 | Online demo (2) | <!--DEMO-->https://warehouse-monday.swiftbotlab.workers.dev (no sign-in; the data is in the page, so it shows without JavaScript; write-backs are real SCO writes as a limited demo user; how it is hosted (*Online demo*))<!--/DEMO--> | <!--DEMO_ADDED-->+<!--/DEMO_ADDED--> |
 | Complete the survey (1) | <!--SURVEY-->Completed on Dec 19, 2026 ([confirmation](docs/survey-submitted.png))<!--/SURVEY--> | <!--SURVEY_ADDED-->+<!--/SURVEY_ADDED--> |
-| Business Intelligence visualization (3) | <!--BI-->[Sam's supplier calls on Tableau Public](https://public.tableau.com/app/profile/swift.bot.labs/viz/WarehouseMonday-Samssuppliercalls/Samssuppliercalls), built from two IRIS views of SCO's data; no-JavaScript proof: Tableau's [static image](https://public.tableau.com/static/images/Wa/WarehouseMonday-Samssuppliercalls/Samssuppliercalls/1.png) and the workbook in [`bi/tableau/`](bi/tableau/) (*Tableau*)<br>![Tableau Public: Sam's supplier calls](docs/screenshots/bi-tableau.png)<!--/BI--> | <!--BI_ADDED-->+<!--/BI_ADDED--> |
+| Business Intelligence visualization (3) | <!--BI-->[Sam's supplier calls on Tableau Public](https://public.tableau.com/app/profile/swift.bot.labs/viz/WarehouseMonday-Samssuppliercalls/Samssuppliercalls), built from two IRIS views of SCO's data; no-JavaScript proof: Tableau's [static image](https://public.tableau.com/static/images/Wa/WarehouseMonday-Samssuppliercalls/Samssuppliercalls/1.png) and the workbook in [`bi/tableau/`](https://github.com/swiftbotlabs/crunchco-warehouse-monday/tree/main/bi/tableau) (*Tableau*)<br>![Tableau Public: Sam's supplier calls](docs/screenshots/bi-tableau.png)<!--/BI--> | <!--BI_ADDED-->+<!--/BI_ADDED--> |
 | Second article on Developer Community (1) | Spanish translation of the first article: [Cinco cosas que aprendí construyendo sobre las API de KPI e Issues de Supply Chain Orchestrator](https://es.community.intersystems.com/post/cinco-cosas-que-aprend%C3%AD-construyendo-sobre-las-api-de-kpi-e-issues-de-supply-chain) | + |
 
 ## Credits and licenses
@@ -203,7 +166,8 @@ Bonus claims for the contest, in the organisers' template (Bonus Title | Proof |
 - Dataset: the contest dataset by InterSystems (MIT, see `data/dataset/LICENSE-dataset`), downloaded at install time.
 - Weather data: [Open-Meteo.com](https://open-meteo.com/), CC BY 4.0 (forecast API and Historical Weather API, which is
   based on ERA5 reanalysis from the Copernicus Climate Change Service).
-- External BI: [Apache Superset](https://superset.apache.org/) (Apache License 2.0; the official image with the
+- External BI: Sam's supplier report is on Tableau Public (workbook in `bi/tableau/`). `bi/` also holds an optional
+  report we do not claim: [Apache Superset](https://superset.apache.org/) (Apache License 2.0; the official image with the
   files in `bi/` added), [sqlalchemy-iris](https://pypi.org/project/sqlalchemy-iris/) (MIT) and InterSystems'
   `intersystems-irispython` driver (InterSystems licence), all pinned.
 - `superuser` / `SYS` are the community image's local demo credentials, and `admin` / `admin` and `bireader` / `bireader`

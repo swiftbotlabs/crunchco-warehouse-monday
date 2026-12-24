@@ -1,17 +1,18 @@
 # Warehouse Monday: the full write-up
 
 The [README](README.md) is the short version. This is everything behind it: how each part works, the review
-questions, every reviewer objection with its evidence, the tests and the bugs. Every number from the top of this
+questions, what a reader might ask next (with the evidence), the tests and the bugs. Every number from the top of this
 document down to "Run it" is re-derived from the running app by `tests/readme_numbers.py --readme DETAILS.md`.
 
 ## Overview
 
-**TL;DR.** One screen that tells Sam, the CrunchCo warehouse manager, what to do first on a Monday morning in December
-(today is **Friday 11 December 2026** in the contest data; the demo clock is 07:00 that morning), and what waiting costs.
-Before it writes a purchase order into SCO, the server counts the shelf, the open store orders and the trucks due in
-time, and refuses an order the trucks already cover or whose numbers moved since Sam looked (HTTP 409, nothing written);
-the one order still needed goes in through SCO's own purchase order API and is read back, and "Done" closes the SCO issue
-with Sam's note. It is built on InterSystems Supply Chain Orchestrator (SCO) and covers all four contest tasks.
+**TL;DR.** Four items at CrunchCo are below minimum stock, but only one of them needs a purchase order: the trucks due in
+time already cover the other three. Warehouse Monday is one screen on InterSystems Supply Chain Orchestrator (SCO) that
+tells Sam, the warehouse manager, what to do first on a Monday morning in December, and what waiting costs. Before it
+writes a purchase order into SCO, the server counts the shelf, the open store orders and the trucks again, and refuses an
+order that is not needed (HTTP 409, nothing written). The one order still needed, and the damp-air issue Sam closes, are
+written through SCO's own APIs. It covers all four contest tasks. The screen runs on the contest's own date
+(today is **Friday 11 December 2026** in the contest data; the demo clock is 07:00 that morning).
 
 **What the screen tells Sam this morning**
 
@@ -41,8 +42,8 @@ open http://localhost:52773/crunchco/index.html      # sign in: superuser / SYS 
 ## Why this beats a threshold dashboard
 
 A threshold dashboard sees four items below their minimum and says reorder all four. Warehouse Monday first counts the
-trucks due in time and the stock already owed to open store orders, and the server enforces that check, so a purchase
-order for stock that is already on its way can't be written:
+trucks due in time and the stock already owed to open store orders, and the server enforces that check, so the app
+does not write a purchase order that the trucks still due in time already cover:
 
 - **It refuses a purchase order the trucks already cover.** Three of the four items below their minimum need nothing. A
   PO for Candy Canes anyway gets `409 COVERED_BY_INBOUND` and nothing is written.
@@ -121,7 +122,7 @@ date says which customers to call.
 
 <a name="judged-code-and-the-demo"></a>**The demo runs the judged code.** A clean `podman build` of commit `2afdec0` (the
 last commit before the code freeze) gives image `0b1088088db7`, the image the live demo runs: the commits after `8a28f7c`
-change only `README.md`, `docs/` and `tests/`, which `.dockerignore` keeps out of the image.
+change only `README.md`, `DETAILS.md`, `docs/` and `tests/`, which `.dockerignore` keeps out of the image.
 
 | # | Task | What we built | Where |
 |---|------|---------------|-------|
@@ -268,22 +269,22 @@ files were already in `data/dataset`, so the build checked their SHA-256 instead
 `tests/install-time.txt`). `tests/e2e/run.sh` then clicks both write-back buttons in a real browser and checks the
 result through SCO's own data API (44 checks, [recorded run](tests/e2e/recorded-run.txt)).
 
-## Answers to reviewer objections
+## Questions a reader might ask
 
-Each objection, answered with a file, a number or a test you can run:
+Each one is answered with a file, a number or a test you can run:
 
-| Objection | Answer | Evidence |
+| Question | Answer | Evidence |
 |-----------|--------|----------|
-| "Reconcile the 23-vs-27 late-truck counts." | 27 trucks are in transit past the date **we** asked for (SCO KPI `InboundShipmentsLate`); 23 are past the date the **supplier** promised (the "whom to call" count). 19 are both: **27 = 19 + 8**, **23 = 19 + 4**. Neither is wrong; they measure against different dates, and the dashboard now says so in one line. | [How we count late trucks](#how-we-count-late-trucks) · `CrunchCo.API.Monday.LateTrucks` · test `CrunchCo.Tests.Suppliers:TestLateTrucksReconcile` · `/crunchco/api/monday → lateTrucks` |
-| "Prove the core loop with a PoC a sceptic runs in one command." | `./scripts/poc.sh` reads the dashboard's decision, shows the server refusing a PO the trucks already cover and one whose quantity is stale (HTTP 409, nothing written), POSTs the proposed purchase order into SCO through SCO's own API, proves it persisted (audit trail + an idempotent re-POST that comes back `alreadyDrafted`), then closes the humidity issue. Exits non-zero if any step fails. | [One-command PoC](#one-command-poc) (expected output shown) · `scripts/poc.sh` |
-| "Push the impact to the maximum the data allows." | The shortage outlook turns the inbound-late KPI into a bill: **362** open store orders (782 baskets, **$40,342**) across **all 10 stores** can't ship from stock on hand for 3 SKUs, and the stock is on **48** inbound trucks already past their ETA. | [Section 9](#9-shortage-outlook-open-orders-waiting-on-a-truck) · `/crunchco/api/outlook` · tests `CrunchCo.Tests.Outlook` |
+| "Why do two places on the screen give different late-truck counts?" | 27 trucks are in transit past the date **we** asked for (SCO KPI `InboundShipmentsLate`); 23 are past the date the **supplier** promised (the "whom to call" count). 19 are both: **27 = 19 + 8**, **23 = 19 + 4**. Neither is wrong; they measure against different dates, and the dashboard now says so in one line. | [How we count late trucks](#how-we-count-late-trucks) · `CrunchCo.API.Monday.LateTrucks` · test `CrunchCo.Tests.Suppliers:TestLateTrucksReconcile` · `/crunchco/api/monday → lateTrucks` |
+| "Can I check the core loop with one command?" | `./scripts/poc.sh` reads the dashboard's decision, shows the server refusing a PO the trucks already cover and one whose quantity is stale (HTTP 409, nothing written), POSTs the proposed purchase order into SCO through SCO's own API, proves it persisted (audit trail + an idempotent re-POST that comes back `alreadyDrafted`), then closes the humidity issue. Exits non-zero if any step fails. | [One-command PoC](#one-command-poc) (expected output shown) · `scripts/poc.sh` |
+| "What do the late trucks cost the stores?" | The shortage outlook turns the inbound-late KPI into a bill: **362** open store orders (782 baskets, **$40,342**) across **all 10 stores** can't ship from stock on hand for 3 SKUs, and the stock is on **48** inbound trucks already past their ETA. To be exact: of **110** inbound shipments in transit, **48** are already past their ETA, and **13** of those carry one of the three short parts. | [Section 9](#9-shortage-outlook-open-orders-waiting-on-a-truck) · `/crunchco/api/outlook` · tests `CrunchCo.Tests.Outlook` |
 | "Is there anything beyond the four tasks?" | A new endpoint, KPI panel and projection: for every open store order it walks demand (order → BOM → part) against stock on hand plus each inbound shipment's ETA, and names the orders, SKUs and stores that go short and the truck each waits on. It even separates "below the reorder minimum" (static) from "short against real open orders" — Gingerbread House Kit is the first but not the second. | [Section 9](#9-shortage-outlook-open-orders-waiting-on-a-truck) · `src/CrunchCo/API/Outlook.cls` · test `CrunchCo.Tests.Outlook:TestShortSkus` |
 | "Is anything invented?" | No. Money comes only from dataset price fields (`PurchaseOrderLine.value/quantity`, `SalesOrderLine.value/quantity`, `SalesOrder.orderValue`); demand from `DemandPlan` and `BOM`. `tests/readme_numbers.py` re-derives every number in this document from the running app and fails on a planted wrong one. | `tests/readme_numbers.py` · section 7 |
 | "Does it only reorder to a threshold? What about the trucks already on the way?" | No. Before it drafts a purchase order it projects the shelf to the day the order would arrive: stock + trucks due by then that are not past their ETA - what the open store orders still need. For Candy Canes that is 70 + 1,368 - 676 = 762 against a minimum of 700, so no PO; only Dark Chocolate Santas stays short and gets one. For each short SKU the outlook also compares waiting, reordering elsewhere and a rush, with the date, the money, the orders each keeps on time and the slip at which each starts to beat waiting. | [Section 6](#6-write-back-sams-decisions-go-into-sco) · [Options](#options-wait-reorder-or-rush) · tests `CrunchCo.Tests.WriteBack:TestRecheckCovered`, `CrunchCo.Tests.Outlook:TestOptions` |
 | "The demo contradicts itself: four items below minimum but one purchase order; Santas 'draft PO' in one panel and 'wait' in another; the first shortage on `Dec 9` in one place and `Sat Dec 12` in another." | Each pair answers a different question, and both numbers in each pair come from the same SCO data: below the minimum vs still short after the trucks due in time; will the open orders ship vs will the shelf stay at its minimum; the demand plan vs the orders already booked. The arithmetic for all three is in one place. | [Three pairs of numbers](#three-pairs-of-numbers-that-look-like-they-disagree) · `src/CrunchCo/API/Actions.cls` (re-check) · `src/CrunchCo/API/Outlook.cls` · `src/CrunchCo/API/Cost.cls` · tests `CrunchCo.Tests.WriteBack`, `CrunchCo.Tests.Outlook`, `CrunchCo.Tests.Cost` |
 | "Why does the expiring stock rank below the overdue store orders?" | The list is ordered by a fixed score per kind of entry, not by money. Part of that is deliberate and part is a gap in the judged code; both are written down, with the numbers. | [What it does not do](#what-it-does-not-do) · `src/CrunchCo/API/Monday.cls` (`Actions`) |
 | "Why not SCO's own Scenario Analysis and Workflow?" | The options run on SCO's live tables inside the app, and the server re-checks before it writes, which is what lets it refuse a covered or stale purchase order. The trade-off is that the options are not saved as SCO scenarios. | [What it does not do](#what-it-does-not-do) · `src/CrunchCo/API/Outlook.cls` · `src/CrunchCo/API/Actions.cls` |
-| "Is the live demo the judged code?" | Yes. A clean build of commit `2afdec0` gives the same image id as the one the demo runs; the later commits touch only the README, `docs/` and `tests/`, which the Docker build ignores. | [The demo runs the judged code](#judged-code-and-the-demo) · `.dockerignore` · `demo/run_demo.sh` |
+| "Is the live demo the judged code?" | Yes. A clean build of commit `2afdec0` gives the same image id as the one the demo runs; the later commits touch only `README.md`, `DETAILS.md`, `docs/` and `tests/`, which the Docker build ignores. | [The demo runs the judged code](#judged-code-and-the-demo) · `.dockerignore` · `demo/run_demo.sh` |
 | "What does it show that a dashboard of thresholds can't?" | Purchase orders refused by the server when the trucks cover them or the numbers moved (both HTTP 409, nothing written), the one order still needed written into SCO and read back, wait vs reorder vs rush with the slip at which each wins, and the cost of waiting on every entry. Every number in this document is re-derived from the running app by a test that fails on a planted wrong one. | [Why this beats a threshold dashboard](#why-this-beats-a-threshold-dashboard) (two curl calls against the live demo) · `scripts/poc.sh` · `tests/readme_numbers.py` |
 | "Can a juror check the demo without signing in, or without JavaScript?" | Yes. The demo page is put together on the server with every number already in it (KPI tiles, "Do this first", the shortage outlook, stock, orders), so curl or a reader view shows the data; with JavaScript the same page redraws from the live API and the write-back buttons work. Nobody signs in. | [Online demo](#online-demo) · `demo/snapshot.py` · `demo/tests/gate_test.py` (with a control: the plain app page must fail the same checks) |
 | "Can the BI report be checked without Tableau or JavaScript?" | Yes. Tableau Public serves a static image of the published dashboard, the workbook itself is in the repository, and both are linked from the bonus table. | [Tableau](#tableau-sams-supplier-calls) · `bi/tableau/` |
@@ -316,7 +317,8 @@ report both, as two SCO Business KPIs on the same cube, with the definition on s
 | Cocoa Ridge Chocolatiers | 67.0% (185 of 276) | 89.5% (247) |
 
 By delivery week, promises kept fell from 100% (week 47) to 70%, 58% and 21% (week 50, the week of the snapshot),
-while deliveries by our need date went 98%, 84%, 84%, 72%.
+while deliveries by our need date went 98%, 84%, 84%, 72%. These are the values SCO's KPI API returns; it rounds a
+percentage up to the next whole number, so read them as ceilings.
 
 **Which one leads "Do this first", and why.** *Kept its promise* decides who gets a call. Sam plans on what suppliers
 commit to: the committed date is what he books dock slots, receiving crews and store baskets against, so a missed
@@ -486,8 +488,8 @@ To see it with real errors: `do ##class(CrunchCo.Setup.Demo).WeatherFeedOutage(1
 it and log genuine socket errors and fallbacks. `WeatherFeedOutage(0)` restores it.
 
 **The decision it changes for Sam.** Without it, a quiet humidity panel means either "dry docks" or "no fresh
-forecast", and Sam cannot tell which. With it, "Weather feed failing" goes to the top of "Do this first" with the error
-type and count, so he knows the damp-spell list is running on the last good forecast and walks the docks with a
+forecast", and Sam cannot tell which. With it, a "Weather feed failing" entry appears in "Do this first" with the error type
+and count (below the overdue orders, the damp-air and stock entries and the named supplier calls), so he knows the damp-spell list is running on the last good forecast and walks the docks with a
 hygrometer before releasing chocolate lots, instead of trusting an alert list that cannot fire.
 
 ### 6. Write-back: Sam's decisions go into SCO
@@ -649,8 +651,7 @@ follow (34 checks, [recorded run](tests/e2e/bi-recorded-run.txt)).
 
 The dashboard's "4 items below minimum stock" entry answers *are we below a reorder line?* — a static threshold. The
 shortage outlook answers the harder question a warehouse manager actually has on a Monday: **which real customer orders
-will I fail, and which truck is each one waiting on?** It is the one view the other contest entries don't have: it ties
-the inbound-late KPI to the demand it threatens, from live SCO data.
+will I fail, and which truck is each one waiting on?** It ties the inbound-late KPI to the demand it threatens, from live SCO data.
 
 For every open store order (`orderStatus` in `Open`/`PartialShip`) it walks the demand down to parts
 (`SalesOrderLine → BOM → part`), then allocates, part by part, in order of each order's committed ship date:
@@ -838,8 +839,8 @@ It compiles the `CrunchCo` package, copies `data/`, `kpi/` and `web/` to `<mgr>/
 it, `zpm "list"` shows `crunchco-warehouse-monday` with the version in `module.xml` (1.0.3), and
 a GET of `/crunchco/api/health` on `<host>:<port>` with that login answers 200. (On a fresh Community image the
 predefined passwords are expired; change them, or for a throwaway test instance run
-`do ##class(Security.Users).UnExpireUserPasswords("*")` in `%SYS`, as the Docker build does.) The recorded run from a
-fresh SCO container, registry and clone both: [`tests/ipm-install-run.txt`](tests/ipm-install-run.txt).
+`do ##class(Security.Users).UnExpireUserPasswords("*")` in `%SYS`, as the Docker build does.) The recorded run
+(version 1.0.3 loaded with IPM from a clean clone into a fresh SCO container): [`tests/ipm-install-run.txt`](tests/ipm-install-run.txt).
 
 Version 1.0.2 fixed an IPM-only failure: on a fresh instance, `zpm "install"` reported `Activate SUCCESS` and then
 `ERROR! <COMMAND>LoadNewModule+170^%IPM.Utils.Module.1 *NoTransaction`, because SCO's predefined cube build inside the
@@ -991,6 +992,24 @@ the $317,034 is the purchase cost of stock that can no longer reach a store bask
 the entries above it change what happens today. But that entry also loses money every day it waits: wait a week and
 20,531 units ($91,646) expire before anyone can sell or donate them. A ranking by the cost of waiting would put it
 higher. That is a gap in the judged code; the "If it waits" figures under every entry are there so Sam can see it.
+
+Here is the same list sorted by those dollar figures, with the expired stock left at the end because that money is already
+lost. The order was worked out for this document; the app does not do it.
+
+| By dollars | On screen | Entry | Dollars | What the figure is |
+|---|---|---|---|---|
+| 1 | 2 | Damp air at the docks | $231,271 | all cookie and candy stock at purchase cost, an upper bound |
+| 2 | 8 | Stock that expires before it can ship | $91,646 | lost if it waits a week |
+| 3 | 6 | Ask four suppliers for dates they can keep | $41,745 | goods on their late trucks |
+| 4 | 5 | Call Prairie Crunch Snacks | $15,563 | goods on its late trucks |
+| 5 | 4 | Call Golden Oven Bakery | $9,685 | goods on its late trucks |
+| 6 | 1 | Overdue store orders | $8,673 | value of the orders |
+| 7 | 3 | Items below minimum stock | $8,229 | basket sales lost per day, if the overdue trucks don't arrive |
+| 8 | 9 | Warn stores about late deliveries | $7,369 | value of the orders |
+| not ranked | 7 | Pull expired stock | $24,601 | already lost, so waiting adds nothing |
+
+Sorting by dollars moves the expiring stock up to second place. But the figures are not all of the same kind: one is an
+upper bound and one is per day. The overdue orders also drop to sixth, although stores are already waiting for them.
 
 **It does not use SCO's Scenario Analysis or Workflow, by choice.** A purchase order is checked against the state of
 the shelf, the store orders and the trucks at the moment it is written, not against a plan saved earlier. So the wait,
